@@ -225,53 +225,61 @@ export default function SearchScreen() {
                     {post.authorAvatar ? (
                       <Image source={{ uri: post.authorAvatar }} style={{ width: '100%', height: '100%' }} />
                     ) : (
-                      <Feather name="user" size={22} color="#64748B" />
+                      <Feather name="user" size={16} color="#64748B" />
                     )}
                   </View>
                   <View style={styles.authorMeta}>
                     <Text style={styles.authorName}>{post.author}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={styles.postDate}>{timeAgo(post.createdAt)}</Text>
-                      {post.category && (
-                        <>
-                          <Text style={{ color: '#CBD5E1', fontSize: 10 }}>•</Text>
-                          <Text style={{ color: '#3B82F6', fontSize: 12, fontWeight: '600' }}>{post.category}</Text>
-                        </>
-                      )}
-                    </View>
+                    {post.category && (
+                      <Text style={styles.categoryLabel}>{post.category}</Text>
+                    )}
                   </View>
                 </View>
 
                 {post.coverImage ? (
-                  <Image source={{ uri: post.coverImage }} style={styles.postImage} resizeMode="cover" />
+                  <Pressable onPress={() => router.push(`/post/${post.id}`)}>
+                    <Image source={{ uri: post.coverImage }} style={styles.postImage} resizeMode="cover" />
+                  </Pressable>
                 ) : post.thumbnailStyle ? (
-                  <LinearGradient
-                    colors={THUMBNAIL_STYLES.find(t => t.id === post.thumbnailStyle)?.colors || ['#F1F5F9', '#E2E8F0']}
-                    style={[styles.postImage, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}
-                  >
-                    <Text style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '800', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}>
-                      {post.title}
-                    </Text>
-                  </LinearGradient>
+                  <Pressable onPress={() => router.push(`/post/${post.id}`)}>
+                    <LinearGradient
+                      colors={THUMBNAIL_STYLES.find(t => t.id === post.thumbnailStyle)?.colors || ['#F1F5F9', '#E2E8F0']}
+                      style={[styles.postImage, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800', textAlign: 'center' }}>
+                        {post.title}
+                      </Text>
+                    </LinearGradient>
+                  </Pressable>
                 ) : null}
 
-                <View style={styles.postContentContainer}>
-                  {!post.thumbnailStyle && <Text style={styles.postTitle} numberOfLines={2}>{post.title}</Text>}
-                  <Text style={styles.postBody} numberOfLines={3}>{stripMarkdown(post.content)}</Text>
-                </View>
+                {!post.thumbnailStyle && (
+                  <View style={styles.contentArea}>
+                    <Pressable onPress={() => router.push(`/post/${post.id}`)}>
+                      <Text style={styles.postTitle} numberOfLines={1}>{post.title}</Text>
+                    </Pressable>
+                    <View style={styles.metaRow}>
+                      <Text style={styles.metaDate}>{timeAgo(post.createdAt)}</Text>
+                      <Text style={styles.metaDot}>·</Text>
+                      <Pressable onPress={() => handleLike(post.id)} style={styles.metaAction}>
+                        <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={15} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
+                        <Text style={[styles.metaCount, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
+                      </Pressable>
+                      <Text style={styles.metaDot}>·</Text>
+                      <Pressable onPress={() => handleShare(post)} style={styles.metaAction}>
+                        <Feather name="share" size={14} color="#94A3B8" />
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
 
-                <View style={styles.postFooter}>
-                  <Pressable onPress={() => handleLike(post.id)} style={styles.footerAction}>
-                    <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={18} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
-                    <Text style={[styles.footerActionText, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
-                  </Pressable>
-                  <Pressable onPress={() => router.push(`/post/${post.id}`)} style={styles.readMoreBtn}>
-                    <Text style={styles.readMoreText}>Read more</Text>
-                  </Pressable>
-                  <Pressable onPress={() => handleShare(post)} style={[styles.footerAction, { marginLeft: 'auto' }]}>
-                    <Feather name="share" size={16} color="#94A3B8" />
-                  </Pressable>
-                </View>
+                {post.thumbnailStyle && (
+                  <View style={styles.thumbnailFooter}>
+                    <Pressable onPress={() => router.push(`/post/${post.id}`)}>
+                      <Text style={styles.readLink}>Read more →</Text>
+                    </Pressable>
+                  </View>
+                )}
               </View>
             )}
           />
@@ -399,22 +407,21 @@ const styles = StyleSheet.create({
   },
   postCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    paddingVertical: 16,
-    marginBottom: 16,
+    borderRadius: 5,
+    marginBottom: 12,
     overflow: 'hidden',
   },
   postHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    gap: 12,
-    marginBottom: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
   },
   authorAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -423,59 +430,64 @@ const styles = StyleSheet.create({
   },
   authorName: {
     fontWeight: '700',
-    fontSize: 15,
+    fontSize: 14,
     color: '#0F172A',
   },
-  postDate: {
+  categoryLabel: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: '#64748B',
     fontWeight: '500',
+    marginTop: 1,
   },
   postImage: {
     width: '100%',
     aspectRatio: 16 / 9,
-    marginBottom: 14,
   },
-  postContentContainer: {
-    paddingHorizontal: 16,
-    marginBottom: 14,
+  contentArea: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   postTitle: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
+    lineHeight: 22,
     marginBottom: 6,
   },
-  postBody: {
-    fontSize: 15,
-    lineHeight: 22,
-    color: '#334155',
-  },
-  postFooter: {
+  metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    gap: 20,
+    gap: 4,
   },
-  footerAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  footerActionText: {
+  metaDate: {
+    fontSize: 12,
     color: '#94A3B8',
+  },
+  metaDot: {
+    fontSize: 10,
+    color: '#CBD5E1',
+    marginHorizontal: 2,
+  },
+  metaAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingVertical: 2,
+  },
+  metaCount: {
+    fontSize: 12,
+    color: '#94A3B8',
+    fontWeight: '500',
+  },
+  thumbnailFooter: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  readLink: {
     fontSize: 13,
     fontWeight: '600',
-    marginLeft: 6,
-  },
-  readMoreBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
-  },
-  readMoreText: {
-    fontSize: 13,
-    fontWeight: '700',
     color: '#3B82F6',
   },
 });
