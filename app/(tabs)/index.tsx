@@ -20,7 +20,7 @@ export default function CatalogHome() {
 
   const fetchPosts = async () => {
     setLoading(true);
-    const data = await loadPosts();
+    const { posts: data } = await loadPosts();
     setPosts(data);
     setLoading(false);
   };

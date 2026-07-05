@@ -22,16 +22,23 @@ export interface Post {
   hasPurchased?: boolean;
 }
 
+export interface LoadPostsResult {
+  posts: Post[];
+  hasMore: boolean;
+}
+
 /**
- * Load all community posts from Neon DB via API
+ * Load community posts from Neon DB via API with pagination
  */
-export async function loadPosts(userId?: string, search?: string, category?: string): Promise<Post[]> {
+export async function loadPosts(userId?: string, search?: string, category?: string, limit?: number, offset?: number): Promise<LoadPostsResult> {
   try {
     let url = `${getApiBase()}/api/posts`;
     const params = new URLSearchParams();
     if (userId) params.append('userId', userId);
     if (search) params.append('search', search);
     if (category && category !== 'All') params.append('category', category);
+    if (limit) params.append('limit', String(limit));
+    if (offset) params.append('offset', String(offset));
     if (params.toString()) url += `?${params.toString()}`;
     
     console.log('[loadPosts] fetching:', url);
@@ -39,13 +46,16 @@ export async function loadPosts(userId?: string, search?: string, category?: str
     if (!res.ok) {
       const txt = await res.text();
       console.error('[loadPosts] API error', res.status, txt.slice(0, 300));
-      return [];
+      return { posts: [], hasMore: false };
     }
     const data = await res.json();
-    return Array.isArray(data) ? data : [];
+    if (data && Array.isArray(data.posts)) {
+      return { posts: data.posts, hasMore: data.hasMore ?? false };
+    }
+    return { posts: [], hasMore: false };
   } catch (err) {
     console.error('Failed to load posts from API:', err);
-    return [];
+    return { posts: [], hasMore: false };
   }
 }
 
@@ -60,7 +70,7 @@ export async function getPostById(id: string, userId?: string): Promise<Post | u
     return await res.json();
   } catch (err) {
     console.error('Failed to get post from API:', err);
-    const posts = await loadPosts();
+    const { posts } = await loadPosts();
     return posts.find((p) => p.id === id);
   }
 }

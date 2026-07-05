@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TextInput, Pressable, FlatList, Keyboard, ActivityIndicator, Share, Image } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Pressable, FlatList, Keyboard, ActivityIndicator, Share, Image, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/services/AuthContext';
@@ -9,8 +9,9 @@ import { useTheme } from '@/constants/Theme';
 import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import MarkdownText from '@/components/ui/MarkdownText';
+import SkeletonCard from '@/components/ui/SkeletonCard';
 
+const SEARCH_PAGE_SIZE = 15;
 const THUMBNAIL_STYLES = [
   { id: 'gradient-blue', colors: ['#4FACFE', '#00F2FE'] },
   { id: 'gradient-orange', colors: ['#FA709A', '#FEE140'] },
@@ -64,6 +65,8 @@ export default function SearchScreen() {
   const [results, setResults] = useState<Post[]>([]);
   const [searching, setSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [searchHasMore, setSearchHasMore] = useState(false);
+  const [loadingMoreSearch, setLoadingMoreSearch] = useState(false);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -111,9 +114,20 @@ export default function SearchScreen() {
     Keyboard.dismiss();
     setSearching(true);
     setHasSearched(true);
-    const data = await loadPosts(user?.id, q.trim());
-    setResults(data);
+    const result = await loadPosts(user?.id, q.trim(), undefined, SEARCH_PAGE_SIZE, 0);
+    setResults(result.posts);
+    setSearchHasMore(result.hasMore);
     setSearching(false);
+  };
+
+  const loadMoreSearch = async () => {
+    if (loadingMoreSearch || !searchHasMore) return;
+    setLoadingMoreSearch(true);
+    const offset = results.length;
+    const result = await loadPosts(user?.id, query, undefined, SEARCH_PAGE_SIZE, offset);
+    setResults(prev => [...prev, ...result.posts]);
+    setSearchHasMore(result.hasMore);
+    setLoadingMoreSearch(false);
   };
 
   const handleLike = async (postId: string) => {
@@ -170,8 +184,10 @@ export default function SearchScreen() {
 
       {hasSearched ? (
         searching ? (
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <ActivityIndicator size="large" color="#FFFFFF" />
+          <View style={{ paddingHorizontal: 20, paddingTop: 16 }}>
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
           </View>
         ) : results.length === 0 ? (
           <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 40 }}>
@@ -189,6 +205,19 @@ export default function SearchScreen() {
                 {results.length} result{results.length !== 1 ? 's' : ''} for "{query}"
               </Text>
             }
+            ListFooterComponent={
+              loadingMoreSearch ? (
+                <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+                  <ActivityIndicator color="#2563EB" size="small" />
+                </View>
+              ) : !searchHasMore && results.length > 0 ? (
+                <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+                  <Text style={{ color: '#94A3B8', fontSize: 13 }}>All results loaded</Text>
+                </View>
+              ) : null
+            }
+            onEndReached={loadMoreSearch}
+            onEndReachedThreshold={0.3}
             renderItem={({ item: post }) => (
               <View style={styles.postCard}>
                 <View style={styles.postHeader}>

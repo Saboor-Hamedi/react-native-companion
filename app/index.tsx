@@ -17,8 +17,8 @@ export default function LandingPage() {
 
   useEffect(() => {
     async function fetchTopPosts() {
-      const allPosts = await loadPosts();
-      setRecentPosts(allPosts.slice(0, 3)); // Only show top 3 posts
+      const { posts: allPosts } = await loadPosts();
+      setRecentPosts(allPosts.slice(0, 3));
     }
     fetchTopPosts();
   }, []);

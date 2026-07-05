@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, StatusBar, ActivityIndicator, Platform, KeyboardAvoidingView, Image, Share, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, StatusBar, ActivityIndicator, Platform, Image, Share, RefreshControl, FlatList } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme, shadows } from '@/constants/Theme';
 import Feather from '@expo/vector-icons/Feather';
@@ -10,9 +10,11 @@ import { useAuth } from '@/services/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import PostCreatorModal from '@/components/PostCreatorModal';
 import Dropdown from '@/components/Dropdown';
+import SkeletonCard from '@/components/ui/SkeletonCard';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const CATEGORIES = ['All', 'Study Notes', 'Discussion', 'Question', 'Resources', 'Tips'];
+const PAGE_SIZE = 15;
 const THUMBNAIL_STYLES = [
   { id: 'gradient-blue', colors: ['#4FACFE', '#00F2FE'] },
   { id: 'gradient-orange', colors: ['#FA709A', '#FEE140'] },
@@ -76,28 +78,59 @@ export default function PostsScreen() {
   const insets = useSafeAreaInsets();
 
   const [posts, setPosts] = useState<Post[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchPosts = useCallback(async (cat?: string) => {
-    setIsLoading(true);
+  const loadPage = useCallback(async (pageNum: number, cat: string, existing: Post[]): Promise<{ posts: Post[]; hasMore: boolean }> => {
+    const offset = pageNum * PAGE_SIZE;
+    const result = await loadPosts(user?.id, undefined, cat, PAGE_SIZE, offset);
+    return { posts: result.posts, hasMore: result.hasMore };
+  }, [user]);
+
+  const loadInitial = useCallback(async (cat?: string) => {
     const categoryFilter = cat ?? activeCategory;
-    const data = await loadPosts(user?.id, undefined, categoryFilter);
-    setPosts(data);
-    setIsLoading(false);
-  }, [user, activeCategory]);
+    setInitialLoading(true);
+    const result = await loadPage(0, categoryFilter, []);
+    setPosts(result.posts);
+    setHasMore(result.hasMore);
+    setInitialLoading(false);
+  }, [loadPage, activeCategory]);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    const nextPage = Math.ceil(posts.length / PAGE_SIZE);
+    const result = await loadPage(nextPage, activeCategory, posts);
+    setPosts(prev => [...prev, ...result.posts]);
+    setHasMore(result.hasMore);
+    setLoadingMore(false);
+  }, [loadingMore, hasMore, loadPage, activeCategory, posts.length]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    const data = await loadPosts(user?.id, undefined, activeCategory);
-    setPosts(data);
+    const result = await loadPage(0, activeCategory, []);
+    setPosts(result.posts);
+    setHasMore(result.hasMore);
     setRefreshing(false);
-  }, [user, activeCategory]);
+  }, [loadPage, activeCategory]);
 
   useEffect(() => {
-    fetchPosts();
+    loadInitial();
   }, []);
+
+  const handleCategoryChange = useCallback((cat: string) => {
+    setActiveCategory(cat);
+    setInitialLoading(true);
+    (async () => {
+      const result = await loadPage(0, cat, []);
+      setPosts(result.posts);
+      setHasMore(result.hasMore);
+      setInitialLoading(false);
+    })();
+  }, [loadPage]);
 
   const handleLike = async (postId: string) => {
     if (!user) return router.push('/auth');
@@ -122,11 +155,123 @@ export default function PostsScreen() {
     if (success) setPosts(prev => prev.filter(p => p.id !== postId));
   };
 
+  const renderPost = ({ item: post }: { item: Post }) => (
+    <View style={[styles.postCard, shadows.sm]}>
+      <View style={styles.postHeader}>
+        <View style={[styles.authorAvatar, { backgroundColor: '#E2E8F0', overflow: 'hidden' }]}>
+          {post.authorAvatar ? (
+            <Image source={{ uri: post.authorAvatar }} style={{ width: '100%', height: '100%' }} />
+          ) : (
+            <Feather name="user" size={22} color="#64748B" />
+          )}
+        </View>
+        <View style={styles.authorMeta}>
+          <Text style={styles.authorName}>{post.author}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={styles.postDate}>{timeAgo(post.createdAt)}</Text>
+            {post.category && (
+              <>
+                <Text style={{ color: '#CBD5E1', fontSize: 10 }}>•</Text>
+                <Text style={{ color: '#3B82F6', fontSize: 12, fontWeight: '600' }}>{post.category}</Text>
+              </>
+            )}
+          </View>
+        </View>
+        <Pressable onPress={() => setActiveMenuPost(activeMenuPost?.id === post.id ? null : post)} style={styles.optionsBtn}>
+          <Feather name="more-horizontal" size={20} color="#64748B" />
+        </Pressable>
+
+        {activeMenuPost?.id === post.id && (
+          <>
+            <Pressable 
+              style={{ position: 'absolute', width: 4000, height: 4000, top: -2000, left: -2000, zIndex: 9998 }}
+              onPress={() => setActiveMenuPost(null)}
+            />
+            <Dropdown 
+              post={post}
+              user={user}
+              onShare={() => { handleShare(post); setActiveMenuPost(null); }}
+              onMakePrivate={() => { setActiveMenuPost(null); }}
+              onEdit={() => { openPostCreator(post); setActiveMenuPost(null); }}
+              onDelete={() => { handleDelete(post.id); setActiveMenuPost(null); }}
+            />
+          </>
+        )}
+      </View>
+
+      {post.coverImage ? (
+        <Image source={{ uri: post.coverImage }} style={styles.postImage} resizeMode="cover" />
+      ) : post.thumbnailStyle ? (
+        <LinearGradient 
+          colors={THUMBNAIL_STYLES.find(t => t.id === post.thumbnailStyle)?.colors || ['#F1F5F9', '#E2E8F0']}
+          style={[styles.postImage, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}
+        >
+          <Text style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '800', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}>
+            {post.title}
+          </Text>
+        </LinearGradient>
+      ) : null}
+
+      <View style={styles.postContentContainer}>
+        {!post.thumbnailStyle && <Text style={styles.postTitle} numberOfLines={2}>{post.title}</Text>}
+        <Text style={styles.postBody} numberOfLines={3}>{stripMarkdown(post.content)}</Text>
+      </View>
+
+      <View style={styles.postFooter}>
+        <Pressable onPress={() => handleLike(post.id)} style={styles.footerAction}>
+          <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={18} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
+          <Text style={[styles.footerActionText, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
+        </Pressable>
+        
+        <Pressable onPress={() => router.push(`/post/${post.id}`)} style={styles.readMoreBtn}>
+          <Text style={styles.readMoreText}>Read more</Text>
+        </Pressable>
+
+        <Pressable onPress={() => handleShare(post)} style={[styles.footerAction, { marginLeft: 'auto' }]}>
+          <Feather name="share" size={16} color="#94A3B8" />
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  const renderEmpty = () => (
+    <View style={[styles.card, { alignItems: 'center', padding: 40 }]}>
+      <Feather name="file-text" size={48} color="#94A3B8" style={{ marginBottom: 12 }} />
+      <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700', marginBottom: 6 }}>No Posts Yet</Text>
+      <Text style={{ color: colors.textSecondary, textAlign: 'center', marginBottom: 20 }}>
+        Be the first to generate and share an AI study note!
+      </Text>
+      {user?.role === 'admin' && (
+        <Pressable onPress={() => openPostCreator()} style={[styles.publishBtn, { backgroundColor: colors.primary }]}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>Create Your First Post</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+
+  const renderFooter = () => {
+    if (loadingMore) {
+      return (
+        <View style={{ paddingVertical: 20, alignItems: 'center' }}>
+          <ActivityIndicator color="#2563EB" size="small" />
+          <Text style={{ color: '#64748B', fontSize: 13, marginTop: 8 }}>Loading more...</Text>
+        </View>
+      );
+    }
+    if (!hasMore && posts.length > 0) {
+      return (
+        <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+          <Text style={{ color: '#94A3B8', fontSize: 13 }}>All posts loaded</Text>
+        </View>
+      );
+    }
+    return null;
+  };
+
   return (
     <View style={[styles.container, { backgroundColor: MINT_BG }]}>
       <StatusBar barStyle="dark-content" backgroundColor={MINT_BG} />
       
-      {/* Header with title and search */}
       <View style={[styles.headerContainer, { paddingTop: insets.top + 10 }]}>
         <View style={styles.headerRow}>
           <Text style={styles.headerTitle}>Catalog</Text>
@@ -136,7 +281,6 @@ export default function PostsScreen() {
         </View>
       </View>
 
-      {/* Category Filters */}
       <View style={{ paddingBottom: 12 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20 }}>
           {CATEGORIES.map(c => {
@@ -144,7 +288,7 @@ export default function PostsScreen() {
             return (
               <Pressable
                 key={c}
-                onPress={() => { setActiveCategory(c); fetchPosts(c); }}
+                onPress={() => handleCategoryChange(c)}
                 style={[{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, marginRight: 8, borderWidth: 1 }, isActive ? { backgroundColor: '#2563EB', borderColor: '#2563EB' } : { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}
               >
                 <Text style={{ fontWeight: '600', fontSize: 13, color: isActive ? '#FFFFFF' : '#64748B' }}>{c}</Text>
@@ -154,120 +298,34 @@ export default function PostsScreen() {
         </ScrollView>
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, zIndex: 1 }}>
-        <ScrollView
+      {initialLoading ? (
+        <View style={styles.scrollContent}>
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+          <SkeletonCard />
+        </View>
+      ) : (
+        <FlatList
+          data={posts}
+          keyExtractor={(item) => item.id}
+          renderItem={renderPost}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#FFFFFF" />}>
-          {isLoading ? (
-            <View style={{ padding: 40, alignItems: 'center' }}>
-              <ActivityIndicator color="#FFFFFF" size="large" />
-              <Text style={{ color: '#FFFFFF', marginTop: 12, fontWeight: '600' }}>Loading community posts...</Text>
-            </View>
-          ) : posts.length === 0 ? (
-            <View style={[styles.card, { alignItems: 'center', padding: 40 }]}>
-              <Feather name="file-text" size={48} color="#94A3B8" style={{ marginBottom: 12 }} />
-              <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700', marginBottom: 6 }}>No Posts Yet</Text>
-              <Text style={{ color: colors.textSecondary, textAlign: 'center', marginBottom: 20 }}>
-                Be the first to generate and share an AI study note!
-              </Text>
-              {user?.role === 'admin' && (
-                <Pressable onPress={() => openPostCreator()} style={[styles.publishBtn, { backgroundColor: colors.primary }]}>
-                  <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>✨ Create Your First Post</Text>
-                </Pressable>
-              )}
-            </View>
-          ) : (
-            posts.map((post) => (
-              <View key={post.id} style={[styles.postCard, shadows.sm]}>
-                <View style={styles.postHeader}>
-                  <View style={[styles.authorAvatar, { backgroundColor: '#E2E8F0', overflow: 'hidden' }]}>
-                    {post.authorAvatar ? (
-                      <Image source={{ uri: post.authorAvatar }} style={{ width: '100%', height: '100%' }} />
-                    ) : (
-                      <Feather name="user" size={22} color="#64748B" />
-                    )}
-                  </View>
-                  <View style={styles.authorMeta}>
-                    <Text style={styles.authorName}>{post.author}</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={styles.postDate}>{timeAgo(post.createdAt)}</Text>
-                      {post.category && (
-                        <>
-                          <Text style={{ color: '#CBD5E1', fontSize: 10 }}>•</Text>
-                          <Text style={{ color: '#3B82F6', fontSize: 12, fontWeight: '600' }}>{post.category}</Text>
-                        </>
-                      )}
-                    </View>
-                  </View>
-                  <Pressable onPress={() => setActiveMenuPost(activeMenuPost?.id === post.id ? null : post)} style={styles.optionsBtn}>
-                    <Feather name="more-horizontal" size={20} color="#64748B" />
-                  </Pressable>
-
-                  {/* Popover Dropdown */}
-                  {activeMenuPost?.id === post.id && (
-                    <>
-                      <Pressable 
-                        style={{ position: 'absolute', width: 4000, height: 4000, top: -2000, left: -2000, zIndex: 9998 }}
-                        onPress={() => setActiveMenuPost(null)}
-                      />
-                      <Dropdown 
-                        post={post}
-                        user={user}
-                        onShare={() => { handleShare(post); setActiveMenuPost(null); }}
-                        onMakePrivate={() => { setActiveMenuPost(null); }}
-                        onEdit={() => { openPostCreator(post); setActiveMenuPost(null); }}
-                        onDelete={() => { handleDelete(post.id); setActiveMenuPost(null); }}
-                      />
-                    </>
-                  )}
-                </View>
-
-                {/* Post Cover or Rich Thumbnail */}
-                {post.coverImage ? (
-                  <Image source={{ uri: post.coverImage }} style={styles.postImage} resizeMode="cover" />
-                ) : post.thumbnailStyle ? (
-                  <LinearGradient 
-                    colors={THUMBNAIL_STYLES.find(t => t.id === post.thumbnailStyle)?.colors || ['#F1F5F9', '#E2E8F0']}
-                    style={[styles.postImage, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}
-                  >
-                    <Text style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '800', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}>
-                      {post.title}
-                    </Text>
-                  </LinearGradient>
-                ) : null}
-
-                {/* Post Content */}
-                <View style={styles.postContentContainer}>
-                  {!post.thumbnailStyle && <Text style={styles.postTitle} numberOfLines={2}>{post.title}</Text>}
-                  <Text style={styles.postBody} numberOfLines={3}>{stripMarkdown(post.content)}</Text>
-                </View>
-
-                <View style={styles.postFooter}>
-                  <Pressable onPress={() => handleLike(post.id)} style={styles.footerAction}>
-                    <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={18} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
-                    <Text style={[styles.footerActionText, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
-                  </Pressable>
-                  
-                  <Pressable onPress={() => router.push(`/post/${post.id}`)} style={styles.readMoreBtn}>
-                    <Text style={styles.readMoreText}>Read more</Text>
-                  </Pressable>
-
-                  <Pressable onPress={() => handleShare(post)} style={[styles.footerAction, { marginLeft: 'auto' }]}>
-                    <Feather name="share" size={16} color="#94A3B8" />
-                  </Pressable>
-                </View>
-              </View>
-            ))
-          )}
-        </ScrollView>
-        <PostCreatorModal
-          visible={isCreatorVisible}
-          onClose={closePostCreator}
-          onPostCreated={(post) => setPosts(prev => [post, ...prev])}
-          initialPost={postToEdit}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#FFFFFF" />}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.3}
+          ListEmptyComponent={renderEmpty}
+          ListFooterComponent={renderFooter}
         />
-      </KeyboardAvoidingView>
+      )}
+
+      <PostCreatorModal
+        visible={isCreatorVisible}
+        onClose={closePostCreator}
+        onPostCreated={(post) => setPosts(prev => [post, ...prev])}
+        initialPost={postToEdit}
+      />
     </View>
   );
 }

@@ -6,6 +6,8 @@ export async function GET(request: Request) {
     const userId = url.searchParams.get('userId');
     const searchQuery = url.searchParams.get('search');
     const category = url.searchParams.get('category');
+    const limit = Math.min(parseInt(url.searchParams.get('limit') || '15'), 50);
+    const offset = parseInt(url.searchParams.get('offset') || '0');
 
     if (searchQuery && userId && userId !== 'undefined') {
       try {
@@ -16,41 +18,41 @@ export async function GET(request: Request) {
     }
 
     let params: any[] = [];
-    let whereClause = "WHERE p.status = 'public'";
+    let idx = 0;
+    let whereConditions: string[] = ["p.status = 'public'"];
 
     if (category) {
+      idx++;
       params.push(category);
-      whereClause += ` AND p.category = $${params.length}`;
+      whereConditions.push(`p.category = $${idx}`);
     }
 
     if (searchQuery) {
+      idx++;
       params.push(`%${searchQuery}%`);
-      whereClause += ` AND (p.title ILIKE $${params.length} OR p.content ILIKE $${params.length})`;
+      whereConditions.push(`(p.title ILIKE $${idx} OR p.content ILIKE $${idx})`);
     }
 
-    let query = `
-      SELECT 
-        p.id, p.title, p.content, p.prompt_used as prompt, p.tone, 
-        p.cover_image as "coverImage", p.created_at as "createdAt", 
-        p.likes_count as likes, p.is_featured, p.price,
-        p.category, p.thumbnail_style as "thumbnailStyle",
-        u.full_name as author, u.avatar_url as "authorAvatar"
-      FROM posts p 
-      JOIN users u ON p.author_id = u.id 
-      ${whereClause}
-      ORDER BY p.created_at DESC
-    `;
+    const whereClause = 'WHERE ' + whereConditions.join(' AND ');
 
+    let userIdIdx = -1;
     if (userId && userId !== 'undefined') {
-      if (params.length === 0) {
-        params.push(userId);
-      } else {
-        // userId is going to be the last param if searchQuery exists
-        params.push(userId);
-      }
-      
-      const userIdIdx = params.length;
-      
+      idx++;
+      params.push(userId);
+      userIdIdx = idx;
+    }
+
+    idx++;
+    params.push(limit + 1);
+    const limitIdx = idx;
+
+    idx++;
+    params.push(offset);
+    const offsetIdx = idx;
+
+    let query: string;
+
+    if (userIdIdx > 0) {
       query = `
         SELECT 
           p.id, p.title, p.content, p.prompt_used as prompt, p.tone, 
@@ -66,12 +68,28 @@ export async function GET(request: Request) {
         LEFT JOIN likes lk ON lk.post_id = p.id AND lk.user_id = $${userIdIdx}
         ${whereClause}
         ORDER BY p.created_at DESC
+        LIMIT $${limitIdx} OFFSET $${offsetIdx}
+      `;
+    } else {
+      query = `
+        SELECT 
+          p.id, p.title, p.content, p.prompt_used as prompt, p.tone, 
+          p.cover_image as "coverImage", p.created_at as "createdAt", 
+          p.likes_count as likes, p.is_featured, p.price,
+          p.category, p.thumbnail_style as "thumbnailStyle",
+          u.full_name as author, u.avatar_url as "authorAvatar"
+        FROM posts p 
+        JOIN users u ON p.author_id = u.id 
+        ${whereClause}
+        ORDER BY p.created_at DESC
+        LIMIT $${limitIdx} OFFSET $${offsetIdx}
       `;
     }
 
     const result = await pool.query(query, params);
-    
-    // Transform to match the app's frontend Post interface
+    const hasMore = result.rows.length > limit;
+    if (hasMore) result.rows.pop();
+
     const posts = result.rows.map(row => ({
       id: row.id,
       title: row.title,
@@ -92,7 +110,7 @@ export async function GET(request: Request) {
       isLiked: row.isLiked || false
     }));
 
-    return Response.json(posts);
+    return Response.json({ posts, hasMore });
   } catch (error: any) {
     console.error('API Error /api/posts:', error);
     return Response.json({ error: error.message }, { status: 500 });
