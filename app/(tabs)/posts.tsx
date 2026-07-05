@@ -1,16 +1,14 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, StatusBar, ActivityIndicator, Platform, KeyboardAvoidingView, TextInput, Image, Share, Modal, DeviceEventEmitter } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, StatusBar, ActivityIndicator, Platform, KeyboardAvoidingView, Image, Share, DeviceEventEmitter } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useTheme, shadows } from '@/constants/Theme';
 import Feather from '@expo/vector-icons/Feather';
-import MarkdownText from '@/components/ui/MarkdownText';
 import { loadPosts, toggleLikePost, deletePost, Post } from '@/features/posts/PostManager';
 import { usePostCreator } from '@/services/PostCreatorContext';
 import { useAuth } from '@/services/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import PostCreatorModal from '@/components/PostCreatorModal';
 import Dropdown from '@/components/Dropdown';
-import SearchComponent from '@/components/SearchComponent';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const CATEGORIES = ['All', 'Study Notes', 'Discussion', 'Question', 'Resources', 'Tips'];
@@ -65,12 +63,11 @@ export default function PostsScreen() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [activeCategory, setActiveCategory] = useState<string>('All');
-  const [currentSearch, setCurrentSearch] = useState<string>('');
 
-  const fetchPosts = useCallback(async (searchQuery?: string, cat?: string) => {
+  const fetchPosts = useCallback(async (cat?: string) => {
     setIsLoading(true);
     const categoryFilter = cat ?? activeCategory;
-    const data = await loadPosts(user?.id, searchQuery || undefined, categoryFilter);
+    const data = await loadPosts(user?.id, undefined, categoryFilter);
     setPosts(data);
     setIsLoading(false);
   }, [user, activeCategory]);
@@ -111,9 +108,14 @@ export default function PostsScreen() {
     <View style={[styles.container, { backgroundColor: MINT_BG }]}>
       <StatusBar barStyle="dark-content" backgroundColor={MINT_BG} />
       
-      {/* Search Bar Header */}
+      {/* Header with title and search */}
       <View style={[styles.headerContainer, { paddingTop: insets.top + 10 }]}>
-        <SearchComponent onSearch={(q) => { setCurrentSearch(q); fetchPosts(q, activeCategory); }} />
+        <View style={styles.headerRow}>
+          <Text style={styles.headerTitle}>Catalog</Text>
+          <Pressable onPress={() => router.push('/search')} style={styles.searchIconBtn}>
+            <Feather name="search" size={22} color="#0F172A" />
+          </Pressable>
+        </View>
       </View>
 
       {/* Category Filters */}
@@ -124,7 +126,7 @@ export default function PostsScreen() {
             return (
               <Pressable
                 key={c}
-                onPress={() => { setActiveCategory(c); fetchPosts(currentSearch, c); }}
+                onPress={() => { setActiveCategory(c); fetchPosts(c); }}
                 style={[{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, marginRight: 8, borderWidth: 1 }, isActive ? { backgroundColor: '#2563EB', borderColor: '#2563EB' } : { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}
               >
                 <Text style={{ fontWeight: '600', fontSize: 13, color: isActive ? '#FFFFFF' : '#64748B' }}>{c}</Text>
@@ -136,17 +138,6 @@ export default function PostsScreen() {
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, zIndex: 1 }}>
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          {currentSearch ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 16 }}>
-              <Text style={{ fontSize: 16, color: '#64748B', fontWeight: '600' }}>
-                Results for "{currentSearch}"
-              </Text>
-              <Pressable onPress={() => { setCurrentSearch(''); fetchPosts('', activeCategory); }}>
-                <Text style={{ color: '#EF4444', fontWeight: '700' }}>Clear</Text>
-              </Pressable>
-            </View>
-          ) : null}
-
           {isLoading ? (
             <View style={{ padding: 40, alignItems: 'center' }}>
               <ActivityIndicator color="#FFFFFF" size="large" />
@@ -265,28 +256,30 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerContainer: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
     paddingBottom: 16,
-    zIndex: 9999,
-    elevation: 10,
   },
-  searchBar: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    height: 48,
+    justifyContent: 'space-between',
   },
-  searchInput: {
-    flex: 1,
-    marginLeft: 10,
-    fontSize: 16,
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '800',
     color: '#0F172A',
   },
+  searchIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 120, // Leave lots of room for floating tab bar and FAB
+    paddingHorizontal: 12,
+    paddingBottom: 120,
   },
   card: {
     backgroundColor: '#FFFFFF',

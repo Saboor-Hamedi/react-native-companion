@@ -3,6 +3,7 @@ import { View, TextInput, StyleSheet, Pressable, Text, FlatList, Keyboard, Activ
 import Feather from '@expo/vector-icons/Feather';
 import { useAuth } from '@/services/AuthContext';
 import { getApiBase } from '@/utils/apiBase';
+import { shadows } from '@/constants/Theme';
 
 
 interface SearchComponentProps {

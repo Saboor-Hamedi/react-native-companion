@@ -14,7 +14,7 @@ import { AuthProvider, useAuth } from '@/services/AuthContext';
 
 // Prevent native splash screen from hiding immediately
 SplashScreen.preventAutoHideAsync();
-const HIDE_FAB_ROUTES = ['/chat', '/post/'];
+const HIDE_FAB_ROUTES = ['/chat', '/post/', '/search'];
 
 function RootApp({ isSplashAnimationComplete, setIsSplashAnimationComplete }: any) {
   const { colors } = useTheme();
