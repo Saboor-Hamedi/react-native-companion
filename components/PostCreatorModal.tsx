@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, Modal, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, Image, DeviceEventEmitter } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Modal, Pressable, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform, Image } from 'react-native';
 import { useTheme, shadows } from '@/constants/Theme';
 import Feather from '@expo/vector-icons/Feather';
 import { generatePostWithDeepSeek, saveDeepSeekApiKey, loadDeepSeekApiKey } from '@/services/deepseek';
@@ -21,7 +21,7 @@ const THUMBNAIL_STYLES = [
 interface PostCreatorModalProps {
   visible: boolean;
   onClose: () => void;
-  onPostCreated?: () => void;
+  onPostCreated?: (post: Post) => void;
   initialPost?: Post | null;
 }
 
@@ -162,8 +162,13 @@ export default function PostCreatorModal({ visible, onClose, onPostCreated, init
           category: selectedCategory,
           thumbnailStyle: imageInput ? undefined : selectedThumbnail,
         });
+        setTitleInput('');
+        setContentInput('');
+        setImageInput('');
+        setPromptInput('');
+        onPostCreated?.(initialPost);
       } else {
-        await createPost({
+        const newPost = await createPost({
           title: titleInput,
           content: contentInput,
           prompt: promptInput || titleInput,
@@ -174,14 +179,12 @@ export default function PostCreatorModal({ visible, onClose, onPostCreated, init
           category: selectedCategory,
           thumbnailStyle: imageInput ? undefined : selectedThumbnail,
         });
+        setTitleInput('');
+        setContentInput('');
+        setImageInput('');
+        setPromptInput('');
+        if (newPost) onPostCreated?.(newPost);
       }
-
-      setTitleInput('');
-      setContentInput('');
-      setImageInput('');
-      setPromptInput('');
-      DeviceEventEmitter.emit('POST_CREATED');
-      onPostCreated?.();
       onClose();
     } catch (e) {
       console.error(e);

@@ -7,6 +7,7 @@ import { getApiBase } from '@/utils/apiBase';
 import { loadPosts, toggleLikePost, Post } from '@/features/posts/PostManager';
 import { useTheme } from '@/constants/Theme';
 import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import MarkdownText from '@/components/ui/MarkdownText';
 
@@ -17,6 +18,20 @@ const THUMBNAIL_STYLES = [
   { id: 'gradient-green', colors: ['#43E97B', '#38F9D7'] },
   { id: 'solid-dark', colors: ['#0F172A', '#1E293B'] },
 ];
+
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/^###\s*/gm, '')
+    .replace(/^##\s*/gm, '')
+    .replace(/^#\s*/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/`(.*?)`/g, '$1')
+    .replace(/^>\s*/gm, '')
+    .replace(/^[-*•]\s*/gm, '')
+    .replace(/^\d+\.\s*/gm, '')
+    .replace(/^```[\s\S]*?```/gm, '')
+    .trim();
+}
 
 function timeAgo(dateString: string) {
   const date = new Date(dateString);
@@ -175,7 +190,7 @@ export default function SearchScreen() {
               </Text>
             }
             renderItem={({ item: post }) => (
-              <Pressable onPress={() => router.push(`/post/${post.id}`)} style={styles.postCard}>
+              <View style={styles.postCard}>
                 <View style={styles.postHeader}>
                   <View style={[styles.authorAvatar, { backgroundColor: '#E2E8F0', overflow: 'hidden' }]}>
                     {post.authorAvatar ? (
@@ -213,19 +228,22 @@ export default function SearchScreen() {
 
                 <View style={styles.postContentContainer}>
                   {!post.thumbnailStyle && <Text style={styles.postTitle} numberOfLines={2}>{post.title}</Text>}
-                  <Text style={styles.postBody} numberOfLines={3}>{post.content}</Text>
+                  <Text style={styles.postBody} numberOfLines={3}>{stripMarkdown(post.content)}</Text>
                 </View>
 
                 <View style={styles.postFooter}>
                   <Pressable onPress={() => handleLike(post.id)} style={styles.footerAction}>
-                    <Feather name="heart" size={16} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
+                    <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={18} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
                     <Text style={[styles.footerActionText, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
+                  </Pressable>
+                  <Pressable onPress={() => router.push(`/post/${post.id}`)} style={styles.readMoreBtn}>
+                    <Text style={styles.readMoreText}>Read more</Text>
                   </Pressable>
                   <Pressable onPress={() => handleShare(post)} style={[styles.footerAction, { marginLeft: 'auto' }]}>
                     <Feather name="share" size={16} color="#94A3B8" />
                   </Pressable>
                 </View>
-              </Pressable>
+              </View>
             )}
           />
         )
@@ -419,5 +437,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     marginLeft: 6,
+  },
+  readMoreBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+  },
+  readMoreText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#3B82F6',
   },
 });

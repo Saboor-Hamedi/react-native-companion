@@ -1,8 +1,9 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, StatusBar, ActivityIndicator, Platform, KeyboardAvoidingView, Image, Share, DeviceEventEmitter } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { View, Text, StyleSheet, ScrollView, Pressable, StatusBar, ActivityIndicator, Platform, KeyboardAvoidingView, Image, Share, RefreshControl } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useTheme, shadows } from '@/constants/Theme';
 import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { loadPosts, toggleLikePost, deletePost, Post } from '@/features/posts/PostManager';
 import { usePostCreator } from '@/services/PostCreatorContext';
 import { useAuth } from '@/services/AuthContext';
@@ -19,6 +20,20 @@ const THUMBNAIL_STYLES = [
   { id: 'gradient-green', colors: ['#43E97B', '#38F9D7'] },
   { id: 'solid-dark', colors: ['#0F172A', '#1E293B'] },
 ];
+
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/^###\s*/gm, '')
+    .replace(/^##\s*/gm, '')
+    .replace(/^#\s*/gm, '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/`(.*?)`/g, '$1')
+    .replace(/^>\s*/gm, '')
+    .replace(/^[-*•]\s*/gm, '')
+    .replace(/^\d+\.\s*/gm, '')
+    .replace(/^```[\s\S]*?```/gm, '')
+    .trim();
+}
 
 function timeAgo(dateString: string) {
   const date = new Date(dateString);
@@ -63,6 +78,7 @@ export default function PostsScreen() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [activeCategory, setActiveCategory] = useState<string>('All');
+  const [refreshing, setRefreshing] = useState(false);
 
   const fetchPosts = useCallback(async (cat?: string) => {
     setIsLoading(true);
@@ -72,21 +88,23 @@ export default function PostsScreen() {
     setIsLoading(false);
   }, [user, activeCategory]);
 
-  useEffect(() => {
-    const subscription = DeviceEventEmitter.addListener('POST_CREATED', () => {
-      fetchPosts();
-    });
-    return () => subscription.remove();
-  }, [fetchPosts]);
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    const data = await loadPosts(user?.id, undefined, activeCategory);
+    setPosts(data);
+    setRefreshing(false);
+  }, [user, activeCategory]);
 
-  useFocusEffect(useCallback(() => {
+  useEffect(() => {
     fetchPosts();
-  }, [fetchPosts]));
+  }, []);
 
   const handleLike = async (postId: string) => {
     if (!user) return router.push('/auth');
     const success = await toggleLikePost(postId, user.id);
-    if (success) fetchPosts();
+    if (success) {
+      setPosts(prev => prev.map(p => p.id === postId ? { ...p, isLiked: !p.isLiked, likes: p.isLiked ? p.likes - 1 : p.likes + 1 } : p));
+    }
   };
 
   const handleShare = async (post: Post) => {
@@ -101,7 +119,7 @@ export default function PostsScreen() {
 
   const handleDelete = async (postId: string) => {
     const success = await deletePost(postId);
-    if (success) fetchPosts();
+    if (success) setPosts(prev => prev.filter(p => p.id !== postId));
   };
 
   return (
@@ -137,7 +155,10 @@ export default function PostsScreen() {
       </View>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, zIndex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#FFFFFF" />}>
           {isLoading ? (
             <View style={{ padding: 40, alignItems: 'center' }}>
               <ActivityIndicator color="#FFFFFF" size="large" />
@@ -158,7 +179,7 @@ export default function PostsScreen() {
             </View>
           ) : (
             posts.map((post) => (
-              <Pressable key={post.id} onPress={() => router.push(`/post/${post.id}`)} style={[styles.postCard, shadows.sm]}>
+              <View key={post.id} style={[styles.postCard, shadows.sm]}>
                 <View style={styles.postHeader}>
                   <View style={[styles.authorAvatar, { backgroundColor: '#E2E8F0', overflow: 'hidden' }]}>
                     {post.authorAvatar ? (
@@ -204,46 +225,46 @@ export default function PostsScreen() {
 
                 {/* Post Cover or Rich Thumbnail */}
                 {post.coverImage ? (
-                  <Pressable onPress={() => router.push(`/post/${post.id}`)}>
-                    <Image source={{ uri: post.coverImage }} style={styles.postImage} resizeMode="cover" />
-                  </Pressable>
+                  <Image source={{ uri: post.coverImage }} style={styles.postImage} resizeMode="cover" />
                 ) : post.thumbnailStyle ? (
-                  <Pressable onPress={() => router.push(`/post/${post.id}`)}>
-                    <LinearGradient 
-                      colors={THUMBNAIL_STYLES.find(t => t.id === post.thumbnailStyle)?.colors || ['#F1F5F9', '#E2E8F0']}
-                      style={[styles.postImage, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}
-                    >
-                      <Text style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '800', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}>
-                        {post.title}
-                      </Text>
-                    </LinearGradient>
-                  </Pressable>
+                  <LinearGradient 
+                    colors={THUMBNAIL_STYLES.find(t => t.id === post.thumbnailStyle)?.colors || ['#F1F5F9', '#E2E8F0']}
+                    style={[styles.postImage, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontSize: 24, fontWeight: '800', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}>
+                      {post.title}
+                    </Text>
+                  </LinearGradient>
                 ) : null}
 
                 {/* Post Content */}
-                <Pressable onPress={() => router.push(`/post/${post.id}`)} style={styles.postContentContainer}>
+                <View style={styles.postContentContainer}>
                   {!post.thumbnailStyle && <Text style={styles.postTitle} numberOfLines={2}>{post.title}</Text>}
-                  <Text style={styles.postBody} numberOfLines={3}>{post.content}</Text>
-                </Pressable>
+                  <Text style={styles.postBody} numberOfLines={3}>{stripMarkdown(post.content)}</Text>
+                </View>
 
                 <View style={styles.postFooter}>
                   <Pressable onPress={() => handleLike(post.id)} style={styles.footerAction}>
-                    <Feather name="heart" size={16} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
+                    <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={18} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
                     <Text style={[styles.footerActionText, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
                   </Pressable>
                   
+                  <Pressable onPress={() => router.push(`/post/${post.id}`)} style={styles.readMoreBtn}>
+                    <Text style={styles.readMoreText}>Read more</Text>
+                  </Pressable>
+
                   <Pressable onPress={() => handleShare(post)} style={[styles.footerAction, { marginLeft: 'auto' }]}>
                     <Feather name="share" size={16} color="#94A3B8" />
                   </Pressable>
                 </View>
-              </Pressable>
+              </View>
             ))
           )}
         </ScrollView>
         <PostCreatorModal
           visible={isCreatorVisible}
           onClose={closePostCreator}
-          onPostCreated={fetchPosts}
+          onPostCreated={(post) => setPosts(prev => [post, ...prev])}
           initialPost={postToEdit}
         />
       </KeyboardAvoidingView>
@@ -368,5 +389,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     marginLeft: 6,
-  }
+  },
+  readMoreBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+  },
+  readMoreText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#3B82F6',
+  },
 });

@@ -194,9 +194,6 @@ export default function PostReader() {
 
       {/* Bottom Section */}
       <View style={[styles.bottomSection, { paddingHorizontal: 24, paddingBottom: 80 }]}>
-        <Text style={[styles.synopsisHeader, { color: colors.text, fontFamily: typography.fonts.serif }]}>
-          Synopsis
-        </Text>
         
         {(!user || (post.price && post.price > 0 && !post.hasPurchased)) ? (
           <View style={styles.paywallContainer}>
