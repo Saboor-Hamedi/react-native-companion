@@ -67,7 +67,7 @@ export async function GET(request: Request) {
         LEFT JOIN purchases pu ON pu.post_id = p.id AND pu.user_id = $${userIdIdx}
         LEFT JOIN likes lk ON lk.post_id = p.id AND lk.user_id = $${userIdIdx}
         ${whereClause}
-        ORDER BY p.created_at DESC
+        ORDER BY p.created_at DESC, p.id DESC
         LIMIT $${limitIdx} OFFSET $${offsetIdx}
       `;
     } else {
@@ -81,7 +81,7 @@ export async function GET(request: Request) {
         FROM posts p 
         JOIN users u ON p.author_id = u.id 
         ${whereClause}
-        ORDER BY p.created_at DESC
+        ORDER BY p.created_at DESC, p.id DESC
         LIMIT $${limitIdx} OFFSET $${offsetIdx}
       `;
     }
@@ -98,7 +98,7 @@ export async function GET(request: Request) {
       tone: row.tone,
       author: row.author,
       authorAvatar: row.authorAvatar,
-      createdAt: new Date(row.createdAt).toLocaleDateString(),
+      createdAt: row.createdAt,
       likes: row.likes,
       coverImage: row.coverImage,
       category: row.category,

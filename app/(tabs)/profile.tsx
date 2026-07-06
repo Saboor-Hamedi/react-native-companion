@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
   scroll: {
     paddingHorizontal: 20,
     paddingTop: 8,
-    paddingBottom: 40,
+    paddingBottom: 120,
     gap: 16,
   },
   coverSection: {

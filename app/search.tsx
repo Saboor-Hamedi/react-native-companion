@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, Text, StyleSheet, TextInput, Pressable, FlatList, Keyboard, ActivityIndicator, Share, Image, RefreshControl } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,6 +34,13 @@ function stripMarkdown(text: string): string {
     .trim();
 }
 
+function excerpt(text: string, wordLimit: number = 50): string {
+  const clean = stripMarkdown(text);
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length <= wordLimit) return clean;
+  return words.slice(0, wordLimit).join(' ') + '...';
+}
+
 function timeAgo(dateString: string) {
   const date = new Date(dateString);
   if (isNaN(date.getTime())) return 'Recently';
@@ -67,6 +74,8 @@ export default function SearchScreen() {
   const [hasSearched, setHasSearched] = useState(false);
   const [searchHasMore, setSearchHasMore] = useState(false);
   const [loadingMoreSearch, setLoadingMoreSearch] = useState(false);
+  const loadingMoreSearchRef = useRef(false);
+  const searchPageRef = useRef(0);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -114,21 +123,25 @@ export default function SearchScreen() {
     Keyboard.dismiss();
     setSearching(true);
     setHasSearched(true);
+    searchPageRef.current = 0;
     const result = await loadPosts(user?.id, q.trim(), undefined, SEARCH_PAGE_SIZE, 0);
     setResults(result.posts);
     setSearchHasMore(result.hasMore);
     setSearching(false);
   };
 
-  const loadMoreSearch = async () => {
-    if (loadingMoreSearch || !searchHasMore) return;
+  const loadMoreSearch = useCallback(async () => {
+    if (loadingMoreSearchRef.current || !searchHasMore) return;
+    loadingMoreSearchRef.current = true;
     setLoadingMoreSearch(true);
-    const offset = results.length;
+    searchPageRef.current += 1;
+    const offset = searchPageRef.current * SEARCH_PAGE_SIZE;
     const result = await loadPosts(user?.id, query, undefined, SEARCH_PAGE_SIZE, offset);
     setResults(prev => [...prev, ...result.posts]);
     setSearchHasMore(result.hasMore);
     setLoadingMoreSearch(false);
-  };
+    loadingMoreSearchRef.current = false;
+  }, [searchHasMore, query, user?.id]);
 
   const handleLike = async (postId: string) => {
     if (!user) return router.push('/auth');
@@ -230,9 +243,7 @@ export default function SearchScreen() {
                   </View>
                   <View style={styles.authorMeta}>
                     <Text style={styles.authorName}>{post.author}</Text>
-                    {post.category && (
-                      <Text style={styles.categoryLabel}>{post.category}</Text>
-                    )}
+                    <Text style={styles.headerDate}>{timeAgo(post.createdAt)}</Text>
                   </View>
                 </View>
 
@@ -253,33 +264,24 @@ export default function SearchScreen() {
                   </Pressable>
                 ) : null}
 
-                {!post.thumbnailStyle && (
-                  <View style={styles.contentArea}>
+                <View style={styles.contentArea}>
+                  {!post.thumbnailStyle && (
                     <Pressable onPress={() => router.push(`/post/${post.id}`)}>
-                      <Text style={styles.postTitle} numberOfLines={1}>{post.title}</Text>
-                    </Pressable>
-                    <View style={styles.metaRow}>
-                      <Text style={styles.metaDate}>{timeAgo(post.createdAt)}</Text>
-                      <Text style={styles.metaDot}>·</Text>
-                      <Pressable onPress={() => handleLike(post.id)} style={styles.metaAction}>
-                        <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={15} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
-                        <Text style={[styles.metaCount, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
-                      </Pressable>
-                      <Text style={styles.metaDot}>·</Text>
-                      <Pressable onPress={() => handleShare(post)} style={styles.metaAction}>
-                        <Feather name="share" size={14} color="#94A3B8" />
-                      </Pressable>
-                    </View>
-                  </View>
-                )}
-
-                {post.thumbnailStyle && (
-                  <View style={styles.thumbnailFooter}>
-                    <Pressable onPress={() => router.push(`/post/${post.id}`)}>
-                      <Text style={styles.readLink}>Read more →</Text>
+                    <Text style={styles.postTitle} numberOfLines={1}>{post.title}</Text>
+                  </Pressable>
+                  )}
+                  <Text style={styles.excerpt} numberOfLines={2}>{excerpt(post.content)}</Text>
+                  <View style={styles.metaRow}>
+                    <Pressable onPress={() => handleLike(post.id)} style={styles.metaAction}>
+            <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={20} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
+            <Text style={[styles.metaCount, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
+          </Pressable>
+          <Text style={styles.metaDot}>·</Text>
+          <Pressable onPress={() => handleShare(post)} style={styles.metaAction}>
+            <Feather name="share" size={18} color="#94A3B8" />
                     </Pressable>
                   </View>
-                )}
+                </View>
               </View>
             )}
           />
@@ -433,10 +435,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#0F172A',
   },
-  categoryLabel: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '500',
+  headerDate: {
+    fontSize: 10,
+    color: '#94A3B8',
+    fontWeight: '400',
     marginTop: 1,
   },
   postImage: {
@@ -454,15 +456,18 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     marginBottom: 6,
   },
+  excerpt: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#64748B',
+    marginBottom: 6,
+  },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
-  metaDate: {
-    fontSize: 12,
-    color: '#94A3B8',
-  },
+
   metaDot: {
     fontSize: 10,
     color: '#CBD5E1',
@@ -471,23 +476,14 @@ const styles = StyleSheet.create({
   metaAction: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    paddingVertical: 2,
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
   },
   metaCount: {
-    fontSize: 12,
+    fontSize: 14,
     color: '#94A3B8',
-    fontWeight: '500',
-  },
-  thumbnailFooter: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  readLink: {
-    fontSize: 13,
     fontWeight: '600',
-    color: '#3B82F6',
   },
+
 });

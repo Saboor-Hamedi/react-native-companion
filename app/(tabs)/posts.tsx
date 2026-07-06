@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable, StatusBar, ActivityIndicator, Platform, Image, Share, RefreshControl, FlatList } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/constants/Theme';
@@ -35,6 +35,13 @@ function stripMarkdown(text: string): string {
     .replace(/^\d+\.\s*/gm, '')
     .replace(/^```[\s\S]*?```/gm, '')
     .trim();
+}
+
+function excerpt(text: string, wordLimit: number = 50): string {
+  const clean = stripMarkdown(text);
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length <= wordLimit) return clean;
+  return words.slice(0, wordLimit).join(' ') + '...';
 }
 
 function timeAgo(dateString: string) {
@@ -83,8 +90,10 @@ export default function PostsScreen() {
   const [hasMore, setHasMore] = useState(true);
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [refreshing, setRefreshing] = useState(false);
+  const loadingMoreRef = useRef(false);
+  const pageRef = useRef(0);
 
-  const loadPage = useCallback(async (pageNum: number, cat: string, existing: Post[]): Promise<{ posts: Post[]; hasMore: boolean }> => {
+  const loadPage = useCallback(async (pageNum: number, cat: string): Promise<{ posts: Post[]; hasMore: boolean }> => {
     const offset = pageNum * PAGE_SIZE;
     const result = await loadPosts(user?.id, undefined, cat, PAGE_SIZE, offset);
     return { posts: result.posts, hasMore: result.hasMore };
@@ -93,25 +102,30 @@ export default function PostsScreen() {
   const loadInitial = useCallback(async (cat?: string) => {
     const categoryFilter = cat ?? activeCategory;
     setInitialLoading(true);
-    const result = await loadPage(0, categoryFilter, []);
+    pageRef.current = 0;
+    const result = await loadPage(0, categoryFilter);
     setPosts(result.posts);
     setHasMore(result.hasMore);
     setInitialLoading(false);
   }, [loadPage, activeCategory]);
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || !hasMore) return;
+    if (loadingMoreRef.current || !hasMore) return;
+    loadingMoreRef.current = true;
     setLoadingMore(true);
-    const nextPage = Math.ceil(posts.length / PAGE_SIZE);
-    const result = await loadPage(nextPage, activeCategory, posts);
+    const nextPage = pageRef.current + 1;
+    pageRef.current = nextPage;
+    const result = await loadPage(nextPage, activeCategory);
     setPosts(prev => [...prev, ...result.posts]);
     setHasMore(result.hasMore);
     setLoadingMore(false);
-  }, [loadingMore, hasMore, loadPage, activeCategory, posts.length]);
+    loadingMoreRef.current = false;
+  }, [hasMore, loadPage, activeCategory]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    const result = await loadPage(0, activeCategory, []);
+    pageRef.current = 0;
+    const result = await loadPage(0, activeCategory);
     setPosts(result.posts);
     setHasMore(result.hasMore);
     setRefreshing(false);
@@ -124,8 +138,9 @@ export default function PostsScreen() {
   const handleCategoryChange = useCallback((cat: string) => {
     setActiveCategory(cat);
     setInitialLoading(true);
+    pageRef.current = 0;
     (async () => {
-      const result = await loadPage(0, cat, []);
+      const result = await loadPage(0, cat);
       setPosts(result.posts);
       setHasMore(result.hasMore);
       setInitialLoading(false);
@@ -167,9 +182,7 @@ export default function PostsScreen() {
         </View>
         <View style={styles.authorMeta}>
           <Text style={styles.authorName}>{post.author}</Text>
-          {post.category && (
-            <Text style={styles.categoryLabel}>{post.category}</Text>
-          )}
+          <Text style={styles.headerDate}>{timeAgo(post.createdAt)}</Text>
         </View>
         <Pressable onPress={() => setActiveMenuPost(activeMenuPost?.id === post.id ? null : post)} style={styles.optionsBtn}>
           <Feather name="more-horizontal" size={18} color="#94A3B8" />
@@ -210,33 +223,24 @@ export default function PostsScreen() {
         </Pressable>
       ) : null}
 
-      {!post.thumbnailStyle && (
-        <View style={styles.contentArea}>
+      <View style={styles.contentArea}>
+        {!post.thumbnailStyle && (
           <Pressable onPress={() => router.push(`/post/${post.id}`)}>
             <Text style={styles.postTitle} numberOfLines={1}>{post.title}</Text>
           </Pressable>
-          <View style={styles.metaRow}>
-            <Text style={styles.metaDate}>{timeAgo(post.createdAt)}</Text>
-            <Text style={styles.metaDot}>·</Text>
-            <Pressable onPress={() => handleLike(post.id)} style={styles.metaAction}>
-              <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={15} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
-              <Text style={[styles.metaCount, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
-            </Pressable>
-            <Text style={styles.metaDot}>·</Text>
-            <Pressable onPress={() => handleShare(post)} style={styles.metaAction}>
-              <Feather name="share" size={14} color="#94A3B8" />
-            </Pressable>
-          </View>
-        </View>
-      )}
-
-      {post.thumbnailStyle && (
-        <View style={styles.thumbnailFooter}>
-          <Pressable onPress={() => router.push(`/post/${post.id}`)}>
-            <Text style={styles.readLink}>Read more →</Text>
+        )}
+        <Text style={styles.excerpt} numberOfLines={2}>{excerpt(post.content)}</Text>
+        <View style={styles.metaRow}>
+          <Pressable onPress={() => handleLike(post.id)} style={styles.metaAction}>
+            <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={20} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
+            <Text style={[styles.metaCount, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
+          </Pressable>
+          <Text style={styles.metaDot}>·</Text>
+          <Pressable onPress={() => handleShare(post)} style={styles.metaAction}>
+            <Feather name="share" size={18} color="#94A3B8" />
           </Pressable>
         </View>
-      )}
+      </View>
     </View>
   );
 
@@ -329,7 +333,11 @@ export default function PostsScreen() {
       <PostCreatorModal
         visible={isCreatorVisible}
         onClose={closePostCreator}
-        onPostCreated={(post) => setPosts(prev => [post, ...prev])}
+          onPostCreated={(post) => setPosts(prev => {
+            const exists = prev.find(p => p.id === post.id);
+            if (exists) return prev.map(p => p.id === post.id ? post : p);
+            return [post, ...prev];
+          })}
         initialPost={postToEdit}
       />
     </View>
@@ -382,7 +390,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 5,
     marginBottom: 12,
-    overflow: 'hidden',
   },
   postHeader: {
     flexDirection: 'row',
@@ -406,10 +413,10 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#0F172A',
   },
-  categoryLabel: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '500',
+  headerDate: {
+    fontSize: 10,
+    color: '#94A3B8',
+    fontWeight: '400',
     marginTop: 1,
   },
   authorMeta: {
@@ -430,14 +437,16 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     marginBottom: 6,
   },
+  excerpt: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: '#64748B',
+    marginBottom: 6,
+  },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-  },
-  metaDate: {
-    fontSize: 12,
-    color: '#94A3B8',
   },
   metaDot: {
     fontSize: 10,
@@ -447,23 +456,14 @@ const styles = StyleSheet.create({
   metaAction: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    paddingVertical: 2,
+    gap: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
   },
   metaCount: {
-    fontSize: 12,
+    fontSize: 14,
     color: '#94A3B8',
-    fontWeight: '500',
-  },
-  thumbnailFooter: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
-  },
-  readLink: {
-    fontSize: 13,
     fontWeight: '600',
-    color: '#3B82F6',
   },
+
 });

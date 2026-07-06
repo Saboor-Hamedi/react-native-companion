@@ -166,7 +166,7 @@ export default function PostCreatorModal({ visible, onClose, onPostCreated, init
         setContentInput('');
         setImageInput('');
         setPromptInput('');
-        onPostCreated?.(initialPost);
+        onPostCreated?.({ ...initialPost, title: titleInput, content: contentInput, prompt: promptInput || titleInput, tone: selectedTone, coverImage: imageInput.trim() || undefined, category: selectedCategory, thumbnailStyle: imageInput ? undefined : selectedThumbnail });
       } else {
         const newPost = await createPost({
           title: titleInput,

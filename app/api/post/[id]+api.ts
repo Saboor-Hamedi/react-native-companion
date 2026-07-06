@@ -51,7 +51,7 @@ export async function GET(request: Request, { id }: { id: string }) {
       prompt: row.prompt,
       tone: row.tone,
       author: row.author,
-      createdAt: new Date(row.createdAt).toLocaleDateString(),
+      createdAt: row.createdAt,
       likes: row.likes,
       coverImage: row.coverImage,
       category: row.category,
