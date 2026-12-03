@@ -25,6 +25,7 @@ export interface Post {
 export interface LoadPostsResult {
   posts: Post[];
   hasMore: boolean;
+  error?: boolean;
 }
 
 /**
@@ -45,17 +46,17 @@ export async function loadPosts(userId?: string, search?: string, category?: str
     const res = await fetch(url);
     if (!res.ok) {
       const txt = await res.text();
-      console.error('[loadPosts] API error', res.status, txt.slice(0, 300));
-      return { posts: [], hasMore: false };
+      console.warn('[loadPosts] API error', res.status, txt.slice(0, 300));
+      return { posts: [], hasMore: false, error: true };
     }
     const data = await res.json();
     if (data && Array.isArray(data.posts)) {
       return { posts: data.posts, hasMore: data.hasMore ?? false };
     }
-    return { posts: [], hasMore: false };
+    return { posts: [], hasMore: false, error: true };
   } catch (err) {
-    console.error('Failed to load posts from API:', err);
-    return { posts: [], hasMore: false };
+    console.warn('Failed to load posts from API:', err);
+    return { posts: [], hasMore: false, error: true };
   }
 }
 

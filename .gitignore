@@ -2,7 +2,7 @@
 
 # dependencies
 node_modules/
-
+.aiexclusive
 # Expo
 .expo/
 dist/

@@ -1,4 +1,4 @@
-import { pool } from '@/db';
+import { pool, sql } from '@/db';
 
 export async function GET(request: Request) {
   try {
@@ -86,11 +86,16 @@ export async function GET(request: Request) {
       `;
     }
 
-    const result = await pool.query(query, params);
-    const hasMore = result.rows.length > limit;
-    if (hasMore) result.rows.pop();
+    const result = await Promise.race([
+      sql.query(query, params),
+      new Promise((_, reject) => setTimeout(
+        () => reject(new Error('Database query timed out after 15s')), 15000
+      )),
+    ]) as any[];
+    const hasMore = result.length > limit;
+    if (hasMore) result.pop();
 
-    const posts = result.rows.map(row => ({
+    const posts = result.map(row => ({
       id: row.id,
       title: row.title,
       content: row.content,
@@ -112,7 +117,7 @@ export async function GET(request: Request) {
 
     return Response.json({ posts, hasMore });
   } catch (error: any) {
-    console.error('API Error /api/posts:', error);
+    console.warn('API Error /api/posts:', error);
     return Response.json({ error: error.message }, { status: 500 });
   }
 }
@@ -127,7 +132,7 @@ export async function POST(request: Request) {
     }
 
     // Insert the new post
-    const insertPost = await pool.query(`
+    const insertPost = await sql.query(`
       INSERT INTO posts (author_id, title, content, prompt_used, tone, cover_image, category, thumbnail_style, is_featured, status)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
       RETURNING id, created_at
@@ -144,7 +149,7 @@ export async function POST(request: Request) {
       'public' // status
     ]);
 
-    const newPost = insertPost.rows[0];
+    const newPost = insertPost[0];
 
     return Response.json({
       success: true,

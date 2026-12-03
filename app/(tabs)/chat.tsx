@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Pressable, StatusBar, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Pressable, StatusBar, TextInput, KeyboardAvoidingView, Platform, Keyboard } from 'react-native';
 import { useTheme, borderRadius, shadows } from '@/constants/Theme';
 import Feather from '@expo/vector-icons/Feather';
 import Header from '@/components/ui/Header';
 import MarkdownText from '@/components/ui/MarkdownText';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
+
+import { useRouter } from 'expo-router';
 
 interface ChatMessage {
   id: string;
@@ -44,13 +47,22 @@ const SUGGESTIONS = [
 export default function ChatScreen() {
   const { colors, typography } = useTheme();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
   const [inputText, setInputText] = useState<string>('');
   const [isTyping, setIsTyping] = useState<boolean>(false);
+  const [isKeyboardVisible, setKeyboardVisible] = useState(false);
+
+  React.useEffect(() => {
+    const showSub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardVisible(false));
+    return () => { showSub.remove(); hideSub.remove(); };
+  }, []);
 
   const handleSend = (textToSend?: string) => {
     const query = textToSend || inputText;
     if (!query.trim()) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
     const userMsg: ChatMessage = {
       id: `usr-${Date.now()}`,
@@ -91,12 +103,20 @@ export default function ChatScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
-      <Header title="AI Tutor Chat" subtitle="Live conversational assistant & practice." />
+      <Header 
+        title="AI Tutor Chat" 
+        subtitle="Live conversational assistant & practice." 
+        leftNode={
+          <Pressable onPress={() => router.back()} style={{ marginRight: 12, padding: 8 }}>
+            <Feather name="arrow-left" size={24} color={colors.text} />
+          </Pressable>
+        }
+      />
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
         style={{ flex: 1 }}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 20}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 90}
       >
         {/* Messages List */}
         <ScrollView contentContainerStyle={styles.messagesScroll} showsVerticalScrollIndicator={false}>
@@ -129,36 +149,37 @@ export default function ChatScreen() {
 
           {isTyping && (
             <View style={[styles.messageRow, styles.aiRow]}>
-              <View style={[styles.bubble, styles.aiBubble, { backgroundColor: '#FFFFFF', borderColor: colors.border, paddingVertical: 12 }]}>
-                <Text style={{ color: colors.textSecondary, fontStyle: 'italic' }}>AI Tutor is typing...</Text>
+              <View style={[styles.bubble, styles.aiBubble, { backgroundColor: '#FFFFFF', borderColor: '#F1F5F9', paddingVertical: 14, gap: 4 }]}>
+                <View style={{ flexDirection: 'row', gap: 5, alignItems: 'center' }}>
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#94A3B8' }} />
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#CBD5E1' }} />
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: '#E2E8F0' }} />
+                  <Text style={{ color: '#94A3B8', fontStyle: 'italic', fontSize: 13, marginLeft: 4 }}>AI is thinking...</Text>
+                </View>
               </View>
             </View>
           )}
         </ScrollView>
 
-        {/* Quick Suggestions */}
-        <View style={styles.suggestionsWrapper}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestionsScroll}>
+        {/* Input Bar - Solid View */}
+        <View style={[styles.inputContainer, { paddingBottom: isKeyboardVisible ? 14 : Math.max(14, insets.bottom), backgroundColor: '#FFFFFF' }]}>
+          {/* Quick Suggestions */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestionsScroll} style={{ marginBottom: 10 }}>
             {SUGGESTIONS.map((sug, idx) => (
               <Pressable
                 key={idx}
                 onPress={() => handleSend(sug)}
-                style={[styles.suggestionChip, { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}
+                style={[styles.suggestionChip, { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}
               >
                 <Text style={[styles.suggestionText, { color: '#0F172A' }]}>{sug}</Text>
               </Pressable>
             ))}
           </ScrollView>
-        </View>
-
-        {/* Input Bar */}
-        <View style={[styles.inputContainer, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: 90 + insets.bottom }]}>
-          <View style={[styles.inputRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Feather name="message-circle" size={18} color={colors.textSecondary} style={{ marginLeft: 4, marginBottom: 9 }} />
+          <View style={[styles.inputRow, { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}>
             <TextInput
               style={[styles.textInput, { color: colors.text }]}
               placeholder="Ask your AI Tutor anything..."
-              placeholderTextColor={colors.textSecondary}
+              placeholderTextColor="#94A3B8"
               value={inputText}
               onChangeText={setInputText}
               onSubmitEditing={() => handleSend()}
@@ -166,12 +187,12 @@ export default function ChatScreen() {
             />
             <Pressable
               onPress={() => handleSend()}
-              style={({ pressed }) => [
+              style={[
                 styles.sendBtn,
-                { backgroundColor: inputText.trim() ? colors.primary : colors.border, opacity: pressed ? 0.85 : 1 },
+                { backgroundColor: inputText.trim() ? '#0F172A' : '#E2E8F0' },
               ]}
             >
-              <Feather name="arrow-up" size={20} color={inputText.trim() ? colors.textInverse : colors.textSecondary} />
+              <Feather name="arrow-up" size={18} color={inputText.trim() ? '#FFF' : '#94A3B8'} />
             </Pressable>
           </View>
         </View>
@@ -222,15 +243,9 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-end',
     marginTop: 6,
   },
-  suggestionsWrapper: {
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    marginHorizontal: 16,
-  },
   suggestionsScroll: {
-    paddingHorizontal: 20,
     gap: 8,
+    paddingRight: 4,
   },
   suggestionChip: {
     paddingHorizontal: 14,
@@ -244,9 +259,10 @@ const styles = StyleSheet.create({
   },
   inputContainer: {
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
-    paddingBottom: 10,
+    borderTopColor: 'rgba(226,232,240,0.6)',
+    overflow: 'hidden',
   },
   inputRow: {
     flexDirection: 'row',

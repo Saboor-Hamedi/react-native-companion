@@ -4,6 +4,7 @@ import { Redirect, useRouter } from 'expo-router';
 import { useAuth } from '@/services/AuthContext';
 import { useTheme, shadows, borderRadius } from '@/constants/Theme';
 import Feather from '@expo/vector-icons/Feather';
+import { LinearGradient } from 'expo-linear-gradient';
 import { loadPosts, Post } from '@/features/posts/PostManager';
 
 const { width } = Dimensions.get('window');
@@ -27,7 +28,7 @@ export default function LandingPage() {
 
   // If already logged in, skip the landing page and go straight to the feed
   if (user) {
-    return <Redirect href="/(tabs)/posts" />;
+    return <Redirect href="/(tabs)" />;
   }
 
   return (
@@ -38,72 +39,87 @@ export default function LandingPage() {
           source={{ uri: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?q=80&w=1000&auto=format&fit=crop' }} 
           style={styles.heroBg} 
         />
-        <View style={styles.heroOverlay} />
+        <LinearGradient
+          colors={['transparent', 'rgba(255,255,255,0.7)', colors.background]}
+          style={styles.heroOverlay}
+        />
         
         <View style={styles.heroContent}>
-          <View style={[styles.logoBadge, { backgroundColor: colors.primary }]}>
-            <Text style={styles.logoText}>C</Text>
-          </View>
-          <Text style={[styles.title, { fontFamily: typography.fonts.serif }]}>Companion</Text>
-          <Text style={styles.subtitle}>Curated knowledge, elevated reading, and an editorial experience designed for thinkers.</Text>
-          
-          <Pressable 
-            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-            onPress={() => router.push('/(tabs)/posts')}
-          >
-            <Text style={styles.primaryBtnText}>Explore the Catalog</Text>
-            <Feather name="arrow-right" size={20} color="#FFF" style={{ marginLeft: 8 }} />
-          </Pressable>
+          <View style={[styles.glassCard, { backgroundColor: 'rgba(255,255,255,0.85)' }]}>
+            <View style={[styles.logoBadge, { backgroundColor: colors.primary }]}>
+              <Text style={styles.logoText}>C</Text>
+            </View>
+            <Text style={[styles.title, { fontFamily: typography.fonts.serif, color: colors.text }]}>Companion</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Curated knowledge, elevated reading, and an editorial experience designed for thinkers.</Text>
+            
+            <Pressable 
+              style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+              onPress={() => router.push('/(tabs)')}
+            >
+              <Text style={styles.primaryBtnText}>Explore the Feed</Text>
+              <Feather name="arrow-right" size={20} color="#FFF" style={{ marginLeft: 8 }} />
+            </Pressable>
 
-          <Pressable 
-            style={styles.secondaryBtn}
-            onPress={() => router.push('/auth')}
-          >
-            <Text style={[styles.secondaryBtnText, { color: colors.text }]}>Sign In to Account</Text>
-          </Pressable>
+            <Pressable 
+              style={styles.secondaryBtn}
+              onPress={() => router.push('/auth')}
+            >
+              <Text style={[styles.secondaryBtnText, { color: colors.text }]}>Sign In to Account</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
 
       {/* Featured Catalog Snippets */}
-      <View style={styles.catalogPreview}>
-        <Text style={[styles.sectionTitle, { color: colors.text, fontFamily: typography.fonts.serif }]}>
-          Recently Published
-        </Text>
-        <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
-          A glimpse into our curated collection. Login to read the full editorials.
-        </Text>
+      <View style={[styles.catalogPreview, { backgroundColor: colors.background, paddingHorizontal: 0 }]}>
+        <View style={{ paddingHorizontal: 24 }}>
+          <Text style={[styles.sectionTitle, { color: colors.text, fontFamily: typography.fonts.serif }]}>
+            Recently Published
+          </Text>
+          <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
+            A glimpse into our curated collection. Login to read the full editorials.
+          </Text>
+        </View>
 
-        {recentPosts.map((post) => (
-          <Pressable 
-            key={post.id} 
-            style={[styles.postCard, shadows.sm, { backgroundColor: colors.surface }]}
-            onPress={() => router.push(`/post/${post.id}`)}
-          >
-            {post.coverImage && (
-              <Image source={{ uri: post.coverImage }} style={styles.postCover} />
-            )}
-            <View style={styles.postInfo}>
-              <Text style={[styles.postTitle, { color: colors.text }]} numberOfLines={2}>
-                {post.title}
-              </Text>
-              <Text style={[styles.postExcerpt, { color: colors.textSecondary }]} numberOfLines={3}>
-                {post.content.substring(0, 150).replace(/\n/g, ' ')}...
-              </Text>
-              
-              <View style={styles.readMoreContainer}>
-                <Text style={[styles.readMoreText, { color: colors.primary }]}>Login to continue reading</Text>
-                <Feather name="chevron-right" size={16} color={colors.primary} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, gap: 16 }}>
+          {recentPosts.map((post) => (
+            <Pressable 
+              key={post.id} 
+              style={[styles.postCardRow, shadows.sm, { backgroundColor: colors.surface }]}
+              onPress={() => router.push(`/post/${post.id}`)}
+            >
+              {post.coverImage ? (
+                <Image source={{ uri: post.coverImage }} style={styles.postCoverRow} />
+              ) : (
+                <View style={[styles.postCoverRow, { backgroundColor: '#E2E8F0', justifyContent: 'center', alignItems: 'center' }]}>
+                   <Feather name="image" size={24} color="#94A3B8" />
+                </View>
+              )}
+              <View style={styles.postInfo}>
+                <Text style={[styles.postTitle, { color: colors.text }]} numberOfLines={2}>
+                  {post.title}
+                </Text>
+                <Text style={[styles.postExcerpt, { color: colors.textSecondary }]} numberOfLines={2}>
+                  {post.content.substring(0, 100).replace(/\n/g, ' ')}...
+                </Text>
+                
+                <View style={styles.readMoreContainer}>
+                  <Text style={[styles.readMoreText, { color: colors.primary }]}>Login to read</Text>
+                  <Feather name="chevron-right" size={16} color={colors.primary} />
+                </View>
               </View>
-            </View>
-          </Pressable>
-        ))}
+            </Pressable>
+          ))}
+        </ScrollView>
         
-        <Pressable 
-          style={styles.signInLargeBtn}
-          onPress={() => router.push('/auth')}
-        >
-          <Text style={styles.signInLargeText}>Sign in to view the full Catalog</Text>
-        </Pressable>
+        <View style={{ paddingHorizontal: 24, marginTop: 24 }}>
+          <Pressable 
+            style={styles.signInLargeBtn}
+            onPress={() => router.push('/auth')}
+          >
+            <Text style={styles.signInLargeText}>Sign in to view the full Feed</Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Features Section */}
@@ -150,11 +166,18 @@ const styles = StyleSheet.create({
   },
   heroOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(255,255,255,0.85)', // Light overlay matching editorial theme
   },
   heroContent: {
-    padding: 32,
-    paddingBottom: 60,
+    padding: 24,
+    paddingBottom: 40,
+  },
+  glassCard: {
+    padding: 24,
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.4)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.6)',
   },
   logoBadge: {
     width: 48,
@@ -260,14 +283,15 @@ const styles = StyleSheet.create({
     marginTop: -20,
     lineHeight: 24,
   },
-  postCard: {
+  postCardRow: {
     borderRadius: 16,
     overflow: 'hidden',
     marginBottom: 20,
+    width: 280,
   },
-  postCover: {
+  postCoverRow: {
     width: '100%',
-    height: 140,
+    height: 160,
   },
   postInfo: {
     padding: 16,

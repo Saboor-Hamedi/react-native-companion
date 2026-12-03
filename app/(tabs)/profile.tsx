@@ -12,6 +12,8 @@ import { HARDCODED_LESSONS } from '@/features/education/LessonData';
 import { loadEvents } from '@/features/calendar/MemoryManager';
 import Header from '@/components/ui/Header';
 import { getApiBase } from '@/utils/apiBase';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
 
 
 export default function ProfileScreen() {
@@ -121,7 +123,10 @@ export default function ProfileScreen() {
               style={styles.bannerImage}
               resizeMode="cover"
             />
-            <View style={styles.bannerOverlay} />
+            <LinearGradient
+              colors={['transparent', 'rgba(15,23,42,0.45)']}
+              style={StyleSheet.absoluteFill}
+            />
           </View>
 
           {/* Profile Image & Right Sidebar Name */}
@@ -149,8 +154,11 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
                 
-                <Pressable onPress={openEditModal} style={styles.editBtn}>
-                  <Feather name="edit-2" size={14} color={colors.textSecondary} />
+                <Pressable 
+                  onPress={openEditModal} 
+                  style={({ pressed }) => [styles.editBtn, pressed && { opacity: 0.6 }]}
+                >
+                  <Feather name="edit-2" size={16} color="#475569" />
                 </Pressable>
               </View>
             </View>
@@ -199,12 +207,14 @@ export default function ProfileScreen() {
 
       {/* Edit Profile Modal */}
       <Modal visible={isEditModalVisible} animationType="slide" transparent={true} onRequestClose={() => setEditModalVisible(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: colors.background }]}>
+        <View style={styles.modalOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditModalVisible(false)} />
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ justifyContent: 'flex-end', flex: 1 }} pointerEvents="box-none">
+          <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Edit Profile</Text>
-              <Pressable onPress={() => setEditModalVisible(false)} style={styles.closeModalBtn}>
-                <Feather name="x" size={24} color={colors.text} />
+              <Pressable onPress={() => setEditModalVisible(false)} style={({ pressed }) => [styles.closeModalBtn, pressed && { opacity: 0.5 }]}>
+                <Feather name="x" size={24} color="#0F172A" />
               </Pressable>
             </View>
             
@@ -227,15 +237,19 @@ export default function ProfileScreen() {
               </View>
             ) : null}
             
-            <Pressable 
-              style={[styles.saveBtn, { backgroundColor: colors.primary }]}
-              onPress={handleSaveProfile}
+            <Pressable
+              style={({ pressed }) => [
+                styles.saveBtn,
+                pressed && { transform: [{ scale: 0.98 }] }
+              ]}
+              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); handleSaveProfile(); }}
               disabled={isSaving}
             >
               {isSaving ? <ActivityIndicator color="#FFF" /> : <Text style={styles.saveBtnText}>Save Changes</Text>}
             </Pressable>
           </View>
         </KeyboardAvoidingView>
+      </View>
       </Modal>
 
     </View>
@@ -351,11 +365,12 @@ const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.4)'
+    backgroundColor: 'rgba(0,0,0,0.4)',
   },
   modalContent: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     padding: 24,
     paddingBottom: 40,
     shadowColor: '#000',

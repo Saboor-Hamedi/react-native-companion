@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   baseText: {
-    fontSize: 16,
+    fontSize: 17,
     lineHeight: 28,
   },
   headerText: {

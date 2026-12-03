@@ -19,7 +19,8 @@
         "foregroundImage": "./assets/images/splash.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "package": "com.saboorhamedi.companion"
     },
     "web": {
       "bundler": "metro",
@@ -34,6 +35,14 @@
         }
       ],
       "@react-native-community/datetimepicker"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "origin": "http://192.168.1.3:8081"
+      },
+      "eas": {
+        "projectId": "7781dcb3-a3cf-4a32-8c6d-f1f76818c884"
+      }
+    }
   }
 }

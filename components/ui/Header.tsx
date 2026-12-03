@@ -1,15 +1,20 @@
 import { View, Text, StyleSheet, Pressable, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/constants/Theme';
-import Feather from '@expo/vector-icons/Feather';
 import { useRouter, usePathname } from 'expo-router';
 import { useAuth } from '@/services/AuthContext';
+import Feather from '@expo/vector-icons/Feather';
+import React from 'react';
 
 interface HeaderProps {
   title?: string;
   subtitle?: string;
   userName?: string;
   avatarUri?: string;
+  leftNode?: React.ReactNode;
+  rightNode?: React.ReactNode;
+  centerNode?: React.ReactNode;
+  backgroundColor?: string;
 }
 
 export default function Header({
@@ -17,6 +22,10 @@ export default function Header({
   subtitle,
   userName = 'Alex',
   avatarUri,
+  leftNode,
+  rightNode,
+  centerNode,
+  backgroundColor,
 }: HeaderProps) {
   const insets = useSafeAreaInsets();
   const { colors, typography } = useTheme();
@@ -27,56 +36,91 @@ export default function Header({
   const displayTitle = title || (user ? `Good Morning, ${user.fullName.split(' ')[0]}` : 'Welcome to Companion');
   const displaySubtitle = subtitle || 'Your daily companion is ready.';
 
-  const handleAvatarPress = () => {
-    if (pathname !== '/(tabs)/profile' && pathname !== '/profile') {
-      router.push('/(tabs)/profile');
-    }
-  };
-
   const handleAuthAction = async () => {
     if (user) {
       await logout();
-      router.replace('/(tabs)/posts'); // Force navigate to front page on logout
+      router.replace('/(tabs)/feed'); // Force navigate to front page on logout
     } else {
       router.push('/auth');
     }
   };
 
-  return (
-    <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top + 16 }]}>
-      <View style={[styles.textContainer, { flexDirection: 'row', alignItems: 'center' }]}>
-        <Pressable 
-          onPress={() => router.replace('/')}
-          style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flexDirection: 'row', alignItems: 'center' }]}
+  const renderDefaultLeft = () => {
+    if (title || centerNode) return null;
+    return (
+      <Image 
+        source={require('@/assets/images/splash.png')} 
+        style={{ width: 36, height: 36, borderRadius: 18, marginRight: 10 }}
+      />
+    );
+  };
+
+  const renderDefaultCenter = () => {
+    return (
+      <View>
+        <Text
+          style={[
+            styles.greeting,
+            { color: colors.text, fontSize: 18, fontWeight: typography.weights.bold },
+          ]}
         >
-          {!title && (
-            <Image 
-              source={require('@/assets/images/splash.png')} 
-              style={{ width: 36, height: 36, borderRadius: 18, marginRight: 10 }}
-            />
-          )}
-          <View>
-            <Text
-              style={[
-                styles.greeting,
-                { color: colors.text, fontSize: 18, fontWeight: typography.weights.bold },
-              ]}
+          {displayTitle}
+        </Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary, fontSize: 12 }]}>
+          {displaySubtitle}
+        </Text>
+      </View>
+    );
+  };
+
+  const renderDefaultRight = () => {
+    return (
+      <Pressable 
+        onPress={handleAuthAction} 
+        style={({ pressed }) => [
+          styles.iconBtn,
+          { 
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+            opacity: pressed ? 0.7 : 1 
+          }
+        ]}
+      >
+        <Feather name={user ? 'log-out' : 'log-in'} size={20} color={colors.text} />
+      </Pressable>
+    );
+  };
+
+  return (
+    <View style={[styles.container, { backgroundColor: backgroundColor || colors.background, paddingTop: insets.top + 16 }]}>
+      <View style={[styles.leftAndCenterContainer, { flexDirection: 'row', alignItems: 'center' }]}>
+        {leftNode !== undefined ? leftNode : (
+          !centerNode && (
+            <Pressable 
+              onPress={() => router.replace('/')}
+              style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flexDirection: 'row', alignItems: 'center' }]}
             >
-              {displayTitle}
-            </Text>
-            <Text style={[styles.subtitle, { color: colors.textSecondary, fontSize: 12 }]}>
-              {displaySubtitle}
-            </Text>
+              {renderDefaultLeft()}
+            </Pressable>
+          )
+        )}
+        
+        {centerNode !== undefined ? (
+          <View style={{ flex: 1, marginLeft: leftNode ? 12 : 0 }}>
+            {centerNode}
           </View>
-        </Pressable>
+        ) : (
+          <Pressable 
+            onPress={() => router.replace('/')}
+            style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1, flexDirection: 'row', alignItems: 'center' }]}
+          >
+            {renderDefaultCenter()}
+          </Pressable>
+        )}
       </View>
 
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Pressable onPress={handleAuthAction} style={styles.authSolidBtn}>
-          <Text style={[styles.authText, { color: '#FFFFFF' }]}>
-            {user ? 'Logout' : 'Sign In'}
-          </Text>
-        </Pressable>
+        {rightNode !== undefined ? rightNode : renderDefaultRight()}
       </View>
     </View>
   );
@@ -90,7 +134,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 16,
   },
-  textContainer: {
+  leftAndCenterContainer: {
     flex: 1,
     marginRight: 12,
   },
@@ -101,34 +145,12 @@ const styles = StyleSheet.create({
   subtitle: {
     fontWeight: '400',
   },
-  avatarButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 1,
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
-    overflow: 'hidden',
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-  },
-  authSolidBtn: {
-    marginRight: 16,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    backgroundColor: '#0F172A',
-  },
-  authTextBtn: {
-    marginRight: 16,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-  },
-  authText: {
-    fontSize: 14,
-    fontWeight: '700',
+    borderWidth: 1,
   }
 });

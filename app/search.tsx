@@ -20,26 +20,7 @@ const THUMBNAIL_STYLES = [
   { id: 'solid-dark', colors: ['#0F172A', '#1E293B'] },
 ];
 
-function stripMarkdown(text: string): string {
-  return text
-    .replace(/^###\s*/gm, '')
-    .replace(/^##\s*/gm, '')
-    .replace(/^#\s*/gm, '')
-    .replace(/\*\*(.*?)\*\*/g, '$1')
-    .replace(/`(.*?)`/g, '$1')
-    .replace(/^>\s*/gm, '')
-    .replace(/^[-*•]\s*/gm, '')
-    .replace(/^\d+\.\s*/gm, '')
-    .replace(/^```[\s\S]*?```/gm, '')
-    .trim();
-}
-
-function excerpt(text: string, wordLimit: number = 50): string {
-  const clean = stripMarkdown(text);
-  const words = clean.split(/\s+/).filter(Boolean);
-  if (words.length <= wordLimit) return clean;
-  return words.slice(0, wordLimit).join(' ') + '...';
-}
+import { stripMarkdown, excerpt } from '@/utils/markdown';
 
 function timeAgo(dateString: string) {
   const date = new Date(dateString);
@@ -163,17 +144,17 @@ export default function SearchScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: '#A5D6CD' }]}>
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 20) }]}>
         <View style={styles.headerRow}>
           <Pressable onPress={() => router.back()} style={styles.backButton}>
-            <Feather name="chevron-left" size={28} color="#0F172A" />
+            <Feather name="arrow-left" size={24} color="#0F172A" />
           </Pressable>
           <View style={styles.searchBar}>
             <Feather name="search" size={18} color="#94A3B8" />
             <TextInput
               ref={inputRef}
               style={styles.searchInput}
-              placeholder="Search for study notes..."
+              placeholder="Search study notes..."
               placeholderTextColor="#94A3B8"
               value={query}
               onChangeText={(t) => {
@@ -232,7 +213,13 @@ export default function SearchScreen() {
             onEndReached={loadMoreSearch}
             onEndReachedThreshold={0.3}
             renderItem={({ item: post }) => (
-              <View style={styles.postCard}>
+              <Pressable 
+                onPress={() => router.push(`/post/${post.id}`)}
+                style={({ pressed }) => [
+                  styles.postCard,
+                  pressed && { opacity: 0.96, transform: [{ scale: 0.98 }] }
+                ]}
+              >
                 <View style={styles.postHeader}>
                   <View style={[styles.authorAvatar, { backgroundColor: '#E2E8F0', overflow: 'hidden' }]}>
                     {post.authorAvatar ? (
@@ -247,42 +234,42 @@ export default function SearchScreen() {
                   </View>
                 </View>
 
-                {post.coverImage ? (
-                  <Pressable onPress={() => router.push(`/post/${post.id}`)}>
+                <View style={{ position: 'relative' }}>
+                  {post.coverImage ? (
                     <Image source={{ uri: post.coverImage }} style={styles.postImage} resizeMode="cover" />
-                  </Pressable>
-                ) : post.thumbnailStyle ? (
-                  <Pressable onPress={() => router.push(`/post/${post.id}`)}>
+                  ) : post.thumbnailStyle ? (
                     <LinearGradient
-                      colors={THUMBNAIL_STYLES.find(t => t.id === post.thumbnailStyle)?.colors || ['#F1F5F9', '#E2E8F0']}
+                      colors={(THUMBNAIL_STYLES.find(t => t.id === post.thumbnailStyle)?.colors || ['#F1F5F9', '#E2E8F0']) as [string, string, ...string[]]}
                       style={[styles.postImage, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}
                     >
                       <Text style={{ color: '#FFFFFF', fontSize: 22, fontWeight: '800', textAlign: 'center' }}>
                         {post.title}
                       </Text>
                     </LinearGradient>
-                  </Pressable>
-                ) : null}
+                  ) : (
+                    <View style={[styles.postImage, { backgroundColor: '#F8FAFC', justifyContent: 'center', alignItems: 'center' }]}>
+                      <Feather name="file-text" size={32} color="#CBD5E1" />
+                    </View>
+                  )}
+                </View>
 
                 <View style={styles.contentArea}>
                   {!post.thumbnailStyle && (
-                    <Pressable onPress={() => router.push(`/post/${post.id}`)}>
                     <Text style={styles.postTitle} numberOfLines={1}>{post.title}</Text>
-                  </Pressable>
                   )}
                   <Text style={styles.excerpt} numberOfLines={2}>{excerpt(post.content)}</Text>
                   <View style={styles.metaRow}>
                     <Pressable onPress={() => handleLike(post.id)} style={styles.metaAction}>
-            <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={20} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
-            <Text style={[styles.metaCount, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
-          </Pressable>
-          <Text style={styles.metaDot}>·</Text>
-          <Pressable onPress={() => handleShare(post)} style={styles.metaAction}>
-            <Feather name="share" size={18} color="#94A3B8" />
+                      <Ionicons name={post.isLiked ? 'heart' : 'heart-outline'} size={20} color={post.isLiked ? '#EF4444' : '#94A3B8'} />
+                      <Text style={[styles.metaCount, post.isLiked && { color: '#EF4444' }]}>{post.likes}</Text>
+                    </Pressable>
+                    <Text style={styles.metaDot}>·</Text>
+                    <Pressable onPress={() => handleShare(post)} style={styles.metaAction}>
+                      <Feather name="share" size={18} color="#94A3B8" />
                     </Pressable>
                   </View>
                 </View>
-              </View>
+              </Pressable>
             )}
           />
         )
@@ -329,14 +316,22 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    backgroundColor: '#A5D6CD',
+    paddingHorizontal: 12,
+    paddingBottom: 16,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 2,
+    zIndex: 10,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 8,
   },
   backButton: {
     width: 40,
@@ -344,15 +339,18 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: '#F8FAFC',
   },
   searchBar: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    paddingHorizontal: 14,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 24,
+    paddingHorizontal: 16,
     height: 44,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
   searchInput: {
     flex: 1,
@@ -367,6 +365,11 @@ const styles = StyleSheet.create({
     marginTop: 16,
     borderRadius: 16,
     paddingVertical: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 4,
   },
   historyHeader: {
     flexDirection: 'row',
@@ -409,9 +412,13 @@ const styles = StyleSheet.create({
   },
   postCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 5,
+    borderRadius: 8,
     marginBottom: 12,
-    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 3,
   },
   postHeader: {
     flexDirection: 'row',

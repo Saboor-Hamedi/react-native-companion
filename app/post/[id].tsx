@@ -1,5 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, Pressable, StatusBar, ActivityIndicator, Share, Alert } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import {
+  View, Text, StyleSheet, ScrollView, Image, Pressable,
+  StatusBar, ActivityIndicator, Share, Alert, Animated
+} from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@/constants/Theme';
 import { getPostById, Post, toggleLikePost, purchasePost } from '@/features/posts/PostManager';
@@ -7,25 +10,54 @@ import { useAuth } from '@/services/AuthContext';
 import { LinearGradient } from 'expo-linear-gradient';
 import Feather from '@expo/vector-icons/Feather';
 import MarkdownText from '@/components/ui/MarkdownText';
+import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const THUMBNAIL_STYLES = [
-  { id: 'gradient-blue', colors: ['#4FACFE', '#00F2FE'] },
-  { id: 'gradient-orange', colors: ['#FA709A', '#FEE140'] },
-  { id: 'gradient-purple', colors: ['#667EEA', '#764BA2'] },
-  { id: 'gradient-green', colors: ['#43E97B', '#38F9D7'] },
-  { id: 'solid-dark', colors: ['#0F172A', '#1E293B'] },
+  { id: 'gradient-blue', colors: ['#4FACFE', '#00F2FE'] as [string, string] },
+  { id: 'gradient-orange', colors: ['#FA709A', '#FEE140'] as [string, string] },
+  { id: 'gradient-purple', colors: ['#667EEA', '#764BA2'] as [string, string] },
+  { id: 'gradient-green', colors: ['#43E97B', '#38F9D7'] as [string, string] },
+  { id: 'solid-dark', colors: ['#0F172A', '#1E293B'] as [string, string] },
 ];
+
+const HERO_HEIGHT = 320;
 
 export default function PostReader() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { colors, typography } = useTheme();
   const { user } = useAuth();
-  
+  const insets = useSafeAreaInsets();
+
   const [post, setPost] = useState<Post | null>(null);
   const [loading, setLoading] = useState(true);
   const [localLikes, setLocalLikes] = useState(0);
   const [hasLiked, setHasLiked] = useState(false);
+
+  const [contentHeight, setContentHeight] = useState(1);
+  const [scrollViewHeight, setScrollViewHeight] = useState(1);
+
+  // Parallax scroll value
+  const scrollY = useRef(new Animated.Value(0)).current;
+
+  const heroTranslate = scrollY.interpolate({
+    inputRange: [-HERO_HEIGHT, 0, HERO_HEIGHT],
+    outputRange: [HERO_HEIGHT / 2, 0, -HERO_HEIGHT / 3],
+    extrapolate: 'clamp',
+  });
+
+  const heroScale = scrollY.interpolate({
+    inputRange: [-HERO_HEIGHT, 0],
+    outputRange: [1.5, 1],
+    extrapolate: 'clamp',
+  });
+
+  const headerOpacity = scrollY.interpolate({
+    inputRange: [HERO_HEIGHT - 80, HERO_HEIGHT - 40],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
 
   useEffect(() => {
     async function load() {
@@ -58,9 +90,9 @@ export default function PostReader() {
   const handleShare = async () => {
     if (!post) return;
     try {
-      const message = `"${post.title}"\nBy ${post.author}\n\nRead more on Companion: https://companion.app/post/${post.id}\n\n${post.coverImage || ''}`;
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       await Share.share({
-        message,
+        message: `"${post.title}"\nBy ${post.author}\n\nRead more on Companion: https://companion.app/post/${post.id}`,
         title: post.title,
         url: `https://companion.app/post/${post.id}`,
       });
@@ -72,15 +104,13 @@ export default function PostReader() {
   const handleLike = async () => {
     if (!post) return;
     if (!user) return router.push('/auth');
-    
-    // Optimistic UI Update
+
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setHasLiked(!hasLiked);
     setLocalLikes(prev => hasLiked ? prev - 1 : prev + 1);
-    
-    // API Call
+
     const success = await toggleLikePost(post.id, user.id);
     if (!success) {
-      // Revert on failure
       setHasLiked(hasLiked);
       setLocalLikes(prev => hasLiked ? prev + 1 : prev - 1);
     }
@@ -97,136 +127,204 @@ export default function PostReader() {
   if (!post) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <Text style={{ fontFamily: typography.fonts.serif, fontSize: 18 }}>Post not found.</Text>
-        <Pressable onPress={() => router.back()} style={{ marginTop: 20 }}>
-          <Text style={{ color: colors.primary, fontWeight: '700' }}>Go Back</Text>
+        <Feather name="file-text" size={40} color="#94A3B8" style={{ marginBottom: 12 }} />
+        <Text style={{ fontFamily: typography.fonts.serif, fontSize: 18, color: colors.text }}>Post not found.</Text>
+        <Pressable onPress={() => router.back()} style={{ marginTop: 16 }}>
+          <Text style={{ color: colors.primary, fontWeight: '700' }}>← Go Back</Text>
         </Pressable>
       </View>
     );
   }
 
-  const selectedGradient = post.thumbnailStyle 
-    ? THUMBNAIL_STYLES.find(s => s.id === post.thumbnailStyle)?.colors || THUMBNAIL_STYLES[0].colors 
+  const selectedGradient = post.thumbnailStyle
+    ? THUMBNAIL_STYLES.find(s => s.id === post.thumbnailStyle)?.colors || THUMBNAIL_STYLES[0].colors
     : null;
 
-  return (
-    <ScrollView style={styles.container} bounces={false} showsVerticalScrollIndicator={false}>
-      <StatusBar barStyle="dark-content" />
-      
-      {/* Top Section - Warm Beige Background */}
-      <View style={[styles.topSection, { backgroundColor: colors.background }]}>
-        <View style={styles.headerRow}>
-          <Pressable onPress={() => router.back()} style={[styles.iconBtn, { flexDirection: 'row', alignItems: 'center', width: 'auto', paddingHorizontal: 12 }]} hitSlop={10}>
-            <Feather name="arrow-left" size={24} color={colors.text} />
-            <Text style={{ marginLeft: 6, fontSize: 16, fontWeight: '600', color: colors.text }}>Back</Text>
-          </Pressable>
-          <View style={styles.headerRight}>
-            {!user && (
-              <Pressable onPress={() => router.replace('/')} style={styles.iconBtn}>
-                <Feather name="home" size={22} color={colors.textSecondary} />
-              </Pressable>
-            )}
-            <Pressable style={styles.iconBtn}>
-              <Text style={{ fontWeight: '800', color: colors.textSecondary }}>CC</Text>
-            </Pressable>
-            <Pressable onPress={handleShare} style={styles.iconBtn}>
-              <Feather name="share-2" size={22} color={colors.textSecondary} />
-            </Pressable>
-          </View>
-        </View>
+  const hasPaywall = !user || (post.price && post.price > 0 && !post.hasPurchased);
 
-        {post.coverImage ? (
-          <Image 
-            source={{ uri: post.coverImage }} 
-            style={styles.coverImage} 
-            resizeMode="cover"
+  const scrollProgress = scrollY.interpolate({
+    inputRange: [0, Math.max(1, contentHeight - scrollViewHeight)],
+    outputRange: ['0%', '100%'],
+    extrapolate: 'clamp',
+  });
+
+  return (
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+
+      {/* Floating solid top nav that appears on scroll */}
+      <Animated.View style={[styles.floatingNav, { paddingTop: insets.top, opacity: headerOpacity }]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF', borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }]} />
+        <Text style={styles.floatingNavTitle} numberOfLines={1}>{post.title}</Text>
+        {/* Reading Progress Bar */}
+        <View style={{ position: 'absolute', bottom: -1, left: 0, right: 0, height: 3, backgroundColor: 'transparent' }}>
+          <Animated.View style={{ height: '100%', backgroundColor: '#2563EB', width: scrollProgress, borderTopRightRadius: 3, borderBottomRightRadius: 3 }} />
+        </View>
+      </Animated.View>
+
+      {/* Always-visible back button */}
+      <View style={[styles.backBtnWrapper, { top: insets.top + 8 }]}>
+        <Pressable
+          onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); router.back(); }}
+          style={[styles.backBlurBtn, { backgroundColor: 'rgba(15,23,42,0.8)' }]}
+        >
+          <Feather name="arrow-left" size={20} color="#FFF" />
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        <Pressable
+          onPress={handleShare}
+          style={[styles.backBlurBtn, { backgroundColor: 'rgba(15,23,42,0.8)' }]}
+        >
+          <Feather name="share-2" size={18} color="#FFF" />
+        </Pressable>
+      </View>
+
+      <Animated.ScrollView
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
+        showsVerticalScrollIndicator={false}
+        onContentSizeChange={(w, h) => setContentHeight(h)}
+        onLayout={(e) => setScrollViewHeight(e.nativeEvent.layout.height)}
+      >
+        {/* Parallax Hero */}
+        <View style={{ height: HERO_HEIGHT, overflow: 'hidden' }}>
+          <Animated.View style={{ flex: 1, transform: [{ translateY: heroTranslate }, { scale: heroScale }] }}>
+            {post.coverImage ? (
+              <Image source={{ uri: post.coverImage }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            ) : (
+              <LinearGradient
+                colors={selectedGradient || ['#667EEA', '#764BA2']}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
+          </Animated.View>
+          {/* Bottom gradient fade for smooth transition to white */}
+          <LinearGradient
+            colors={['transparent', 'rgba(255,255,255,0.5)', '#FFFFFF']}
+            style={[StyleSheet.absoluteFill, { top: HERO_HEIGHT * 0.5 }]}
           />
-        ) : post.thumbnailStyle ? (
-          <LinearGradient 
-            colors={selectedGradient || ['#ccc', '#aaa']}
-            style={[styles.coverImage, { justifyContent: 'center', alignItems: 'center', padding: 20 }]}
-          >
-            <Text style={{ color: '#FFFFFF', fontSize: 28, fontWeight: '800', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 }}>
-              {post.title}
-            </Text>
-          </LinearGradient>
-        ) : null}
-        
-        {!post.thumbnailStyle && (
-          <Text style={[styles.title, { color: colors.text, fontFamily: typography.fonts.serif }]}>
-            {post.title}
-          </Text>
-        )}
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 }}>
-          <Text style={[styles.author, { color: colors.textSecondary, marginTop: 0 }]}>
-            {post.author}
-          </Text>
-          {post.category && (
-            <>
-              <Text style={{ color: '#CBD5E1', fontSize: 12 }}>•</Text>
-              <Text style={{ color: '#3B82F6', fontSize: 14, fontWeight: '600' }}>{post.category}</Text>
-            </>
+          {/* Show title on gradient backgrounds */}
+          {!post.coverImage && post.thumbnailStyle && (
+            <View style={styles.heroTitleContainer}>
+              <Text style={styles.heroTitle}>{post.title}</Text>
+            </View>
           )}
         </View>
-      </View>
 
-      {/* Floating Stats Pill */}
-      <View style={styles.statsWrapper}>
-        <View style={[styles.statsContainer, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-          <Pressable onPress={handleLike} style={styles.statBox}>
-            <Text style={[styles.statValue, { color: hasLiked ? '#E11D48' : '#B45309' }]}>
-              {hasLiked ? '❤️' : '🤍'} {localLikes}
+        {/* Content Card */}
+        <View style={styles.contentCard}>
+          {/* Title (shown below hero if there's a cover image) */}
+          {(post.coverImage || !post.thumbnailStyle) && (
+            <Text style={[styles.title, { color: colors.text, fontFamily: typography.fonts.serif }]}>
+              {post.title}
             </Text>
-            <Text style={styles.statLabel}>Likes</Text>
-          </Pressable>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, { color: '#B45309' }]}>{post.tone}</Text>
-            <Text style={styles.statLabel}>Tone</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, { color: '#B45309', fontSize: 13 }]}>
-              {new Date(post.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
-            </Text>
-            <Text style={styles.statLabel}>Published</Text>
-          </View>
-        </View>
-      </View>
+          )}
 
-      {/* Bottom Section */}
-      <View style={[styles.bottomSection, { paddingHorizontal: 24, paddingBottom: 80 }]}>
-        
-        {(!user || (post.price && post.price > 0 && !post.hasPurchased)) ? (
-          <View style={styles.paywallContainer}>
-            <View style={styles.markdownWrapper}>
-              {/* Show truncated preview */}
-              <MarkdownText text={post.content.length > 150 ? post.content.substring(0, 150) + '...' : post.content} />
+          {/* Author + Meta Row */}
+          <View style={styles.metaRow}>
+            <View style={styles.authorDot}>
+              <Feather name="user" size={12} color="#FFF" />
             </View>
-            
-            <View style={[styles.paywallBox, { marginTop: 24, borderWidth: 1, borderColor: colors.border }]}>
-              <Feather name={user ? "lock" : "book-open"} size={32} color={colors.primary} style={{ marginBottom: 16 }} />
-              <Text style={[styles.paywallTitle, { color: colors.text }]}>{user ? 'Premium Editorial' : 'Keep Reading'}</Text>
-              <Text style={[styles.paywallSubtitle, { color: colors.textSecondary }]}>
-                {user 
-                  ? `This is a premium post. Purchase for $${post.price?.toFixed(2)} to unlock the full content.`
-                  : 'Create a free account to read the rest of this editorial and explore the full catalog.'}
-              </Text>
-              <Pressable 
-                style={[styles.paywallBtn, { backgroundColor: colors.primary }]}
-                onPress={user ? handlePurchase : () => router.push('/auth')}
-              >
-                <Text style={styles.paywallBtnText}>
-                  {user ? `Pay $${post.price?.toFixed(2)}` : 'Sign In to Continue Reading'}
+            <Text style={styles.authorName}>{post.author}</Text>
+            {post.category && (
+              <>
+                <Text style={styles.metaSep}>·</Text>
+                <View style={styles.categoryChip}>
+                  <Text style={styles.categoryChipText}>{post.category}</Text>
+                </View>
+              </>
+            )}
+            <Text style={styles.metaSep}>·</Text>
+            <Text style={styles.metaDate}>
+              {new Date(post.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            </Text>
+          </View>
+
+          {/* Solid Stats Pill */}
+          <View style={styles.statsWrapper}>
+            <View style={[styles.statsPill, { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }]}>
+              <Pressable onPress={handleLike} style={styles.statItem}>
+                <Feather
+                  name="heart"
+                  size={18}
+                  color={hasLiked ? '#E11D48' : '#64748B'}
+                />
+                <Text style={[styles.statValue, { color: hasLiked ? '#E11D48' : '#0F172A' }]}>
+                  {localLikes}
                 </Text>
+              </Pressable>
+              <View style={styles.statDivider} />
+              <View style={styles.statItem}>
+                <Feather name="mic" size={16} color="#64748B" />
+                <Text style={[styles.statValue, { color: '#0F172A' }]}>{post.tone || '—'}</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <Pressable onPress={handleShare} style={styles.statItem}>
+                <Feather name="share-2" size={16} color="#64748B" />
+                <Text style={[styles.statValue, { color: '#0F172A' }]}>Share</Text>
               </Pressable>
             </View>
           </View>
-        ) : (
-          <View style={styles.markdownWrapper}>
-            <MarkdownText text={post.content} />
-          </View>
-        )}
-      </View>
-    </ScrollView>
+
+          {/* Main Content */}
+          {hasPaywall ? (
+            <View style={{ position: 'relative' }}>
+              <View style={styles.markdownWrapper}>
+                <MarkdownText text={post.content.substring(0, 300) + '...'} />
+              </View>
+
+              {/* Paywall overlay */}
+              <View style={styles.paywallOverlayContainer}>
+                <LinearGradient
+                  colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.95)', '#FFFFFF']}
+                  style={styles.paywallFade}
+                />
+                <View style={[styles.paywallBlur, { backgroundColor: 'rgba(255,255,255,0.7)' }]}>
+                  <View style={styles.paywallBox}>
+                    <View style={styles.paywallIconCircle}>
+                      <Feather name={user ? 'lock' : 'book-open'} size={24} color="#FFF" />
+                    </View>
+                    <Text style={styles.paywallTitle}>
+                      {user ? 'Premium Content' : 'Continue Reading'}
+                    </Text>
+                    <Text style={styles.paywallSubtitle}>
+                      {user
+                        ? `Unlock the full editorial for $${post.price?.toFixed(2)}.`
+                        : 'Sign in to read the complete article and access all editorials.'}
+                    </Text>
+                    <Pressable
+                      style={styles.paywallBtn}
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                        if (user) handlePurchase(); else router.push('/auth');
+                      }}
+                    >
+                      <LinearGradient
+                        colors={['#2563EB', '#6366F1']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.paywallBtnGradient}
+                      >
+                        <Text style={styles.paywallBtnText}>
+                          {user ? `Pay $${post.price?.toFixed(2)}` : 'Sign In to Continue'}
+                        </Text>
+                        <Feather name="arrow-right" size={16} color="#FFF" style={{ marginLeft: 8 }} />
+                      </LinearGradient>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.markdownWrapper}>
+              <MarkdownText text={post.content} />
+            </View>
+          )}
+
+          <View style={{ height: 100 }} />
+        </View>
+      </Animated.ScrollView>
+    </View>
   );
 }
 
@@ -239,134 +337,202 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    padding: 32,
   },
-  topSection: {
-    paddingTop: 50,
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-    alignItems: 'center',
-  },
-  headerRow: {
-    width: '100%',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-  },
-  iconBtn: {
-    padding: 4,
-  },
-  coverImage: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-    borderRadius: 8,
-    marginBottom: 24,
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 8,
-    paddingHorizontal: 16,
-  },
-  author: {
-    fontSize: 16,
-    fontWeight: '500',
-    textAlign: 'center',
-  },
-  statsWrapper: {
-    zIndex: 10,
-    alignItems: 'center',
-    marginTop: -32, // Overlap effect
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-    width: '90%',
-    paddingVertical: 16,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  statBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statValue: {
-    fontSize: 16,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  statLabel: {
-    fontSize: 12,
-    color: '#94A3B8',
-    fontWeight: '500',
-  },
-  bottomSection: {
-    flex: 1,
-    marginTop: -40, // Pull up to connect under the stats pill
-    paddingTop: 60,
-  },
-  synopsisHeader: {
-    fontSize: 26,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  markdownWrapper: {
-    marginTop: 16,
-  },
-  paywallContainer: {
-    marginTop: 16,
-    position: 'relative',
-  },
-  blurredContent: {
-    position: 'relative',
-    height: 120,
+  floatingNav: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    height: 90,
+    justifyContent: 'flex-end',
+    paddingBottom: 12,
+    paddingHorizontal: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(226,232,240,0.5)',
     overflow: 'hidden',
   },
-  gradientOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    bottom: 0,
+  floatingNavTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+    textAlign: 'center',
+    paddingHorizontal: 48,
+  },
+  backBtnWrapper: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    zIndex: 30,
+    flexDirection: 'row',
+    gap: 8,
+  },
+  backBlurBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  heroTitleContainer: {
+    position: 'absolute',
+    bottom: 40,
+    left: 24,
+    right: 24,
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 32,
+    fontWeight: '800',
+    textShadowColor: 'rgba(0,0,0,0.4)',
+    textShadowOffset: { width: 0, height: 2 },
+    textShadowRadius: 8,
+  },
+  contentCard: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 24,
+    marginTop: -8,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '800',
+    lineHeight: 36,
+    marginBottom: 12,
+    marginTop: 4,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 20,
+  },
+  authorDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#0F172A',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  authorName: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  metaSep: {
+    color: '#CBD5E1',
+    fontSize: 14,
+  },
+  categoryChip: {
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 20,
+  },
+  categoryChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#2563EB',
+  },
+  metaDate: {
+    fontSize: 13,
+    color: '#94A3B8',
+  },
+  statsWrapper: {
+    marginBottom: 24,
+  },
+  statsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(226,232,240,0.8)',
+    backgroundColor: 'rgba(248,250,252,0.7)',
+  },
+  statItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 14,
+  },
+  statValue: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  statDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: '#E2E8F0',
+  },
+  markdownWrapper: {
+    marginBottom: 24,
+  },
+  paywallOverlayContainer: {
+    marginTop: -20,
+  },
+  paywallFade: {
+    height: 120,
+    zIndex: 1,
+  },
+  paywallBlur: {
+    overflow: 'hidden',
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(226,232,240,0.6)',
+    marginTop: 8,
   },
   paywallBox: {
     alignItems: 'center',
     padding: 32,
-    marginTop: -40,
-    borderRadius: 16,
-    backgroundColor: '#FAFAFA',
-    borderWidth: 1,
-    borderColor: '#EFEFEF',
+  },
+  paywallIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#0F172A',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
   },
   paywallTitle: {
     fontSize: 22,
     fontWeight: '800',
+    color: '#0F172A',
     marginBottom: 8,
+    textAlign: 'center',
   },
   paywallSubtitle: {
     fontSize: 15,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 24,
+    color: '#64748B',
+    paddingHorizontal: 8,
   },
   paywallBtn: {
-    paddingVertical: 14,
+    borderRadius: 28,
+    overflow: 'hidden',
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  paywallBtnGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 15,
     paddingHorizontal: 32,
-    borderRadius: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    elevation: 4,
   },
   paywallBtnText: {
     color: '#FFF',
     fontSize: 16,
     fontWeight: '700',
-  }
+  },
 });

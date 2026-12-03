@@ -1,17 +1,16 @@
 require('dotenv').config({ path: '.env' });
-const { Pool, neonConfig } = require('@neondatabase/serverless');
-const ws = require('ws');
-neonConfig.webSocketConstructor = ws;
+const { neon } = require('@neondatabase/serverless');
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const sql = neon(process.env.DATABASE_URL);
 
 async function test() {
   try {
-    const res = await pool.query('SELECT p.category, p.thumbnail_style FROM posts p LIMIT 1');
-    console.log("Success! Columns exist:", res.rows[0]);
+    const res = await sql.query('SELECT * FROM posts WHERE status = $1 LIMIT 2', ['public']);
+    console.log("Returned posts:", res.length);
+    console.log("Is array?", Array.isArray(res));
+    if (res.rows) console.log("Has rows?", res.rows.length);
   } catch (e) {
-    console.error("Posts Error:", e.message);
+    console.error("Error:", e.message);
   }
-  process.exit(0);
 }
 test();
