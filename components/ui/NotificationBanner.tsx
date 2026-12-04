@@ -2,13 +2,19 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Animated, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Feather from '@expo/vector-icons/Feather';
-import { AppNotification, subscribeToNotifications, removeNotification, clearAllNotifications } from '@/services/notificationStore';
-import { shadows, borderRadius } from '@/constants/Theme';
+import {
+  AppNotification,
+  subscribeToNotifications,
+  removeNotification,
+  clearAllNotifications,
+} from '@/services/notificationStore';
+import { useTheme, borderRadius } from '@/constants/Theme';
 
 export default function NotificationBanner() {
+  const { colors } = useTheme();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const insets = useSafeAreaInsets();
-  const [slideAnim] = useState(() => new Animated.Value(-200));
+  const [slideAnim] = useState(() => new Animated.Value(-160));
 
   useEffect(() => {
     const unsubscribe = subscribeToNotifications((notifs) => {
@@ -17,13 +23,13 @@ export default function NotificationBanner() {
         Animated.spring(slideAnim, {
           toValue: 0,
           useNativeDriver: true,
-          tension: 60,
-          friction: 9,
+          tension: 70,
+          friction: 10,
         }).start();
       } else {
         Animated.timing(slideAnim, {
-          toValue: -200,
-          duration: 250,
+          toValue: -160,
+          duration: 200,
           useNativeDriver: true,
         }).start();
       }
@@ -35,7 +41,6 @@ export default function NotificationBanner() {
     return null;
   }
 
-  // Display top 3 notifications in stack to handle multiple app alerts cleanly
   const visibleNotifications = notifications.slice(0, 3);
   const extraCount = notifications.length - 3;
 
@@ -44,55 +49,71 @@ export default function NotificationBanner() {
       style={[
         styles.container,
         {
-          top: Math.max(insets.top + 8, 20),
+          top: Math.max(insets.top + 8, 18),
           transform: [{ translateY: slideAnim }],
         },
       ]}
       pointerEvents="box-none"
     >
       <View style={styles.stackContainer}>
-        {visibleNotifications.map((notif, index) => (
+        {visibleNotifications.map((notif, index) => {
+          const accent = notif.color || colors.accent;
+          return (
+            <View
+              key={notif.id}
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+                index > 0 && { marginTop: 8, opacity: 0.94 - index * 0.08 },
+              ]}
+            >
+              <View style={[styles.accentBar, { backgroundColor: accent }]} />
+              <View style={styles.cardInner}>
+                <View style={[styles.iconBox, { backgroundColor: `${accent}18` }]}>
+                  <Feather name={(notif.iconName as any) || 'bell'} size={16} color={accent} />
+                </View>
+
+                <View style={styles.textWrap}>
+                  <Text style={[styles.titleText, { color: colors.text }]} numberOfLines={1}>
+                    {notif.title}
+                  </Text>
+                  <Text
+                    style={[styles.bodyText, { color: colors.textSecondary }]}
+                    numberOfLines={2}
+                  >
+                    {notif.body}
+                  </Text>
+                </View>
+
+                <Pressable
+                  onPress={() => removeNotification(notif.id)}
+                  hitSlop={12}
+                  style={styles.closeBtn}
+                >
+                  <Feather name="x" size={16} color={colors.textSecondary} />
+                </Pressable>
+              </View>
+            </View>
+          );
+        })}
+
+        {notifications.length > 1 && (
           <View
-            key={notif.id}
             style={[
-              styles.card,
-              shadows.lg,
-              index > 0 && { marginTop: 8, opacity: 0.95 - index * 0.1 },
+              styles.multiFooter,
+              { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            {/* Top Row: Smaller icon on the left top + Title of the content */}
-            <View style={styles.topRow}>
-              <View style={[styles.iconCircle, { backgroundColor: `${notif.color || '#2563EB'}15` }]}>
-                <Feather name={(notif.iconName as any) || 'bell'} size={14} color={notif.color || '#2563EB'} />
-              </View>
-              <Text style={styles.titleText} numberOfLines={1}>
-                {notif.title}
-              </Text>
-              <Text style={styles.timeText}>{notif.timestamp}</Text>
-              <Pressable
-                onPress={() => removeNotification(notif.id)}
-                hitSlop={12}
-                style={styles.closeBtn}
-              >
-                <Feather name="x" size={16} color="#94A3B8" />
-              </Pressable>
-            </View>
-
-            {/* Bottom Row: Content itself, truncated to handle multiple notifications */}
-            <Text style={styles.bodyText} numberOfLines={2} ellipsizeMode="tail">
-              {notif.body}
+            <Text style={[styles.multiText, { color: colors.textSecondary }]}>
+              {extraCount > 0
+                ? `+${extraCount} more alert${extraCount > 1 ? 's' : ''}`
+                : `${notifications.length} notifications`}
             </Text>
-          </View>
-        ))}
-
-        {/* Footer when multiple notifications stack */}
-        {notifications.length > 1 && (
-          <View style={styles.multiFooter}>
-            <Text style={styles.multiText}>
-              {extraCount > 0 ? `+${extraCount} more alert${extraCount > 1 ? 's' : ''}` : `${notifications.length} active notifications`}
-            </Text>
-            <Pressable onPress={clearAllNotifications} style={styles.clearBtn}>
-              <Text style={styles.clearText}>Clear All</Text>
+            <Pressable onPress={clearAllNotifications} hitSlop={8}>
+              <Text style={[styles.clearText, { color: colors.accent }]}>Clear All</Text>
             </Pressable>
           </View>
         )}
@@ -104,8 +125,8 @@ export default function NotificationBanner() {
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    left: 16,
-    right: 16,
+    left: 14,
+    right: 14,
     zIndex: 99999,
   },
   stackContainer: {
@@ -114,72 +135,73 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    flexDirection: 'row',
+    borderRadius: borderRadius.card,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    ...Platform.select({
+      ios: {
+        shadowColor: '#000000',
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.14,
+        shadowRadius: 14,
+      },
+      android: {
+        elevation: 10,
+      },
+      default: {},
+    }),
   },
-  topRow: {
+  accentBar: {
+    width: 4,
+  },
+  cardInner: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    gap: 11,
   },
-  iconCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+  iconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: borderRadius.card,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 10,
+  },
+  textWrap: {
+    flex: 1,
   },
   titleText: {
-    flex: 1,
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
-    color: '#0F172A',
-    letterSpacing: -0.2,
-  },
-  timeText: {
-    fontSize: 11,
-    color: '#94A3B8',
-    fontWeight: '600',
-    marginHorizontal: 8,
-  },
-  closeBtn: {
-    padding: 2,
+    letterSpacing: -0.1,
   },
   bodyText: {
-    fontSize: 13,
-    color: '#475569',
-    lineHeight: 18,
-    paddingLeft: 36, // Indent content slightly under title for clean hierarchy
+    fontSize: 12.5,
+    lineHeight: 17,
+    marginTop: 2,
+  },
+  closeBtn: {
+    padding: 4,
   },
   multiFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#0F172A',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: borderRadius.card,
+    borderWidth: 1,
     marginTop: 6,
   },
   multiText: {
-    color: '#F8FAFC',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '600',
   },
-  clearBtn: {
-    backgroundColor: '#334155',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
   clearText: {
-    color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
   },
 });

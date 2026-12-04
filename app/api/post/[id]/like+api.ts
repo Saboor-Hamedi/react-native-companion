@@ -1,41 +1,46 @@
-import { pool } from '@/db';
+import { supabase } from '@/services/supabase';
 
 export async function POST(request: Request, { id }: { id: string }) {
   try {
     const body = await request.json().catch(() => ({}));
-    const userIdFromBody = body.userId;
+    const userId = body.userId;
 
-    let userId = userIdFromBody;
     if (!userId) {
-      // Fallback to first user for testing if none provided
-      let userRes = await pool.query(`SELECT id FROM users LIMIT 1`);
-      if (userRes.rows.length === 0) {
-        return Response.json({ error: 'No user found' }, { status: 400 });
-      }
-      userId = userRes.rows[0].id;
+      return Response.json({ error: 'userId is required' }, { status: 400 });
     }
 
-    // Toggle like
-    await pool.query(`
-      WITH existing AS (
-        SELECT 1 FROM likes WHERE user_id = $1 AND post_id = $2
-      ),
-      deleted AS (
-        DELETE FROM likes WHERE user_id = $1 AND post_id = $2 RETURNING 1
-      ),
-      inserted AS (
-        INSERT INTO likes (user_id, post_id)
-        SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM existing)
-        RETURNING 1
-      )
-      UPDATE posts 
-      SET likes_count = likes_count + (CASE WHEN EXISTS (SELECT 1 FROM inserted) THEN 1 WHEN EXISTS (SELECT 1 FROM deleted) THEN -1 ELSE 0 END)
-      WHERE id = $2;
-    `, [userId, id]);
+    const { data: existing } = await supabase
+      .from('likes')
+      .select('user_id')
+      .eq('user_id', userId)
+      .eq('post_id', id)
+      .maybeSingle();
+
+    const { data: post } = await supabase
+      .from('posts')
+      .select('likes_count')
+      .eq('id', id)
+      .single();
+
+    const currentLikes = Number(post?.likes_count || 0);
+
+    if (existing) {
+      await supabase.from('likes').delete().eq('user_id', userId).eq('post_id', id);
+      await supabase
+        .from('posts')
+        .update({ likes_count: Math.max(0, currentLikes - 1) })
+        .eq('id', id);
+    } else {
+      await supabase.from('likes').insert({ user_id: userId, post_id: id });
+      await supabase
+        .from('posts')
+        .update({ likes_count: currentLikes + 1 })
+        .eq('id', id);
+    }
 
     return Response.json({ success: true });
   } catch (error: any) {
     console.error(`API Error POST /api/post/${id}/like:`, error);
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: error?.message || 'Failed to toggle like' }, { status: 500 });
   }
 }

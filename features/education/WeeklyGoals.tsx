@@ -6,9 +6,9 @@ export default function WeeklyGoals() {
   const { colors, typography } = useTheme();
 
   const goals = [
-    { label: 'Vocabulary', progress: 0.7, color: '#0D9488' },
-    { label: 'Reading', progress: 0.35, color: '#1D4ED8' },
-    { label: 'Consistency', progress: 0.2, color: '#8B5CF6' },
+    { label: 'Vocabulary', progress: 0.7, color: colors.accent },
+    { label: 'Reading', progress: 0.35, color: colors.success },
+    { label: 'Consistency', progress: 0.2, color: '#6366F1' },
   ];
 
   return (
@@ -20,14 +20,14 @@ export default function WeeklyGoals() {
       <View style={styles.list}>
         {goals.map((item, index) => (
           <View key={index} style={styles.row}>
-            <Text style={[styles.label, { color: '#334155', fontSize: typography.sizes.md, fontWeight: typography.weights.medium }]}>
+            <Text style={[styles.label, { color: colors.textSecondary, fontSize: typography.sizes.md, fontWeight: typography.weights.medium }]}>
               {item.label}
             </Text>
             <View style={styles.barContainer}>
               <ProgressBar
                 progress={item.progress}
                 fillColor={item.color}
-                trackColor="#E2E8F0"
+                trackColor={colors.surfaceMuted}
                 height={10}
               />
             </View>

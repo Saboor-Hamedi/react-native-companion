@@ -39,7 +39,7 @@ export default function Header({
   const handleAuthAction = async () => {
     if (user) {
       await logout();
-      router.replace('/(tabs)/feed'); // Force navigate to front page on logout
+      router.replace('/(tabs)');
     } else {
       router.push('/auth');
     }
@@ -80,7 +80,7 @@ export default function Header({
         style={({ pressed }) => [
           styles.iconBtn,
           { 
-            backgroundColor: colors.card,
+            backgroundColor: colors.surface,
             borderColor: colors.border,
             opacity: pressed ? 0.7 : 1 
           }
@@ -131,8 +131,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 16,
+    paddingHorizontal: 14,
+    paddingBottom: 14,
   },
   leftAndCenterContainer: {
     flex: 1,

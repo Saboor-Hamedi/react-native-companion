@@ -40,20 +40,20 @@ export default function LandingPage() {
           style={styles.heroBg} 
         />
         <LinearGradient
-          colors={['transparent', 'rgba(255,255,255,0.7)', colors.background]}
+          colors={['transparent', colors.background]}
           style={styles.heroOverlay}
         />
         
         <View style={styles.heroContent}>
-          <View style={[styles.glassCard, { backgroundColor: 'rgba(255,255,255,0.85)' }]}>
-            <View style={[styles.logoBadge, { backgroundColor: colors.primary }]}>
+          <View style={[styles.glassCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.logoBadge, { backgroundColor: colors.accent }]}>
               <Text style={styles.logoText}>C</Text>
             </View>
             <Text style={[styles.title, { fontFamily: typography.fonts.serif, color: colors.text }]}>Companion</Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Curated knowledge, elevated reading, and an editorial experience designed for thinkers.</Text>
             
             <Pressable 
-              style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+              style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
               onPress={() => router.push('/(tabs)')}
             >
               <Text style={styles.primaryBtnText}>Explore the Feed</Text>
@@ -61,7 +61,7 @@ export default function LandingPage() {
             </Pressable>
 
             <Pressable 
-              style={styles.secondaryBtn}
+              style={[styles.secondaryBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
               onPress={() => router.push('/auth')}
             >
               <Text style={[styles.secondaryBtnText, { color: colors.text }]}>Sign In to Account</Text>
@@ -103,9 +103,9 @@ export default function LandingPage() {
                   {post.content.substring(0, 100).replace(/\n/g, ' ')}...
                 </Text>
                 
-                <View style={styles.readMoreContainer}>
-                  <Text style={[styles.readMoreText, { color: colors.primary }]}>Login to read</Text>
-                  <Feather name="chevron-right" size={16} color={colors.primary} />
+                <View style={[styles.readMoreContainer, { borderTopColor: colors.border }]}>
+                  <Text style={[styles.readMoreText, { color: colors.accent }]}>Login to read</Text>
+                  <Feather name="chevron-right" size={16} color={colors.accent} />
                 </View>
               </View>
             </Pressable>
@@ -114,7 +114,7 @@ export default function LandingPage() {
         
         <View style={{ paddingHorizontal: 24, marginTop: 24 }}>
           <Pressable 
-            style={styles.signInLargeBtn}
+            style={[styles.signInLargeBtn, { backgroundColor: colors.accent, borderRadius: borderRadius.card }]}
             onPress={() => router.push('/auth')}
           >
             <Text style={styles.signInLargeText}>Sign in to view the full Feed</Text>
@@ -129,8 +129,8 @@ export default function LandingPage() {
         </Text>
         
         <View style={styles.featureItem}>
-          <View style={[styles.featureIcon, { backgroundColor: colors.primary + '15' }]}>
-            <Feather name="book-open" size={24} color={colors.primary} />
+          <View style={[styles.featureIcon, { backgroundColor: colors.surfaceMuted }]}>
+            <Feather name="book-open" size={24} color={colors.accent} />
           </View>
           <View style={styles.featureText}>
             <Text style={[styles.featureTitle, { color: colors.text }]}>Premium Editorials</Text>
@@ -139,8 +139,8 @@ export default function LandingPage() {
         </View>
 
         <View style={styles.featureItem}>
-          <View style={[styles.featureIcon, { backgroundColor: colors.primary + '15' }]}>
-            <Feather name="lock" size={24} color={colors.primary} />
+          <View style={[styles.featureIcon, { backgroundColor: colors.surfaceMuted }]}>
+            <Feather name="lock" size={24} color={colors.accent} />
           </View>
           <View style={styles.featureText}>
             <Text style={[styles.featureTitle, { color: colors.text }]}>Unlock Content</Text>
@@ -162,10 +162,10 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   heroBg: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   heroOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   heroContent: {
     padding: 24,

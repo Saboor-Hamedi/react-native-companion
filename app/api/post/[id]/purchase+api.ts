@@ -1,4 +1,4 @@
-import { pool } from '@/db';
+import { supabase } from '@/services/supabase';
 
 export async function POST(request: Request, { id }: { id: string }) {
   try {
@@ -9,23 +9,30 @@ export async function POST(request: Request, { id }: { id: string }) {
       return Response.json({ error: 'User ID is required' }, { status: 400 });
     }
 
-    // Get the post price
-    const postRes = await pool.query('SELECT price FROM posts WHERE id = $1', [id]);
-    if (postRes.rows.length === 0) {
+    const { data: post } = await supabase
+      .from('posts')
+      .select('price')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!post) {
       return Response.json({ error: 'Post not found' }, { status: 404 });
     }
-    const price = postRes.rows[0].price;
 
-    // Insert purchase record
-    await pool.query(`
-      INSERT INTO purchases (user_id, post_id, amount_paid, payment_status)
-      VALUES ($1, $2, $3, 'completed')
-      ON CONFLICT (user_id, post_id) DO NOTHING
-    `, [userId, id, price]);
+    const { error } = await supabase.from('purchases').upsert(
+      {
+        user_id: userId,
+        post_id: id,
+        amount_paid: parseFloat(String(post.price || '0')),
+        payment_status: 'completed',
+      },
+      { onConflict: 'user_id,post_id' }
+    );
 
+    if (error) throw error;
     return Response.json({ success: true });
   } catch (error: any) {
     console.error(`API Error POST /api/post/${id}/purchase:`, error);
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: error?.message || 'Purchase failed' }, { status: 500 });
   }
 }

@@ -1,47 +1,77 @@
-import { Pool, neonConfig, neon } from '@neondatabase/serverless';
-import ws from 'ws';
+import { Pool, QueryResult, QueryResultRow } from 'pg';
+import dns from 'dns';
 
-// Required for Node.js environments (like Expo Dev Server)
-neonConfig.webSocketConstructor = ws;
-neonConfig.wsProxyTimeout = 10000;
-require('dns').setDefaultResultOrder('ipv4first'); // Fix for Windows IPv6 60s DNS timeout
+// Prefer IPv4 on Windows to avoid IPv6 DNS timeouts when connecting to Supabase
+if (typeof dns.setDefaultResultOrder === 'function') {
+  dns.setDefaultResultOrder('ipv4first');
+}
 
 let _pool: Pool | null = null;
 
-function initPool(): Pool {
+function getPool(): Pool {
   if (!_pool) {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
-      throw new Error('DATABASE_URL is not set in the environment variables');
-    }
-    
-    const sqlClient = neon(connectionString);
+    const connectionString =
+      process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
 
-    // Mock Pool using HTTP fetch to bypass WebSocket timeout issues entirely
-    _pool = {
-      query: async (text: any, params?: any) => {
-        let retries = 3;
-        for (let i = 0; i < retries; i++) {
-          try {
-            // neon http client returns an array of rows
-            const rows = await sqlClient.query(text, params);
-            return { rows };
-          } catch (err: any) {
-            if (i === retries - 1) throw err;
-            console.warn(`[Neon HTTP] Query failed (attempt ${i + 1}/${retries}). Retrying in 1s...`, err?.message);
-            await new Promise(res => setTimeout(res, 1000));
-          }
-        }
-      }
-    } as any;
+    if (!connectionString) {
+      throw new Error(
+        'DATABASE_URL is not set. Add your Supabase PostgreSQL connection string in .env'
+      );
+    }
+
+    const isLocal =
+      connectionString.includes('localhost') ||
+      connectionString.includes('127.0.0.1');
+
+    _pool = new Pool({
+      connectionString,
+      ssl: isLocal ? false : { rejectUnauthorized: false },
+      max: 10,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+    });
+
+    _pool.on('error', (err) => {
+      console.error('[Supabase Pool] Unexpected idle client error:', err.message);
+    });
   }
   return _pool;
 }
 
-export const pool = new Proxy({} as Pool, {
-  get(_, prop) {
-    return (initPool() as any)[prop];
-  },
-});
+/**
+ * Supabase PostgreSQL query helper with automatic transient retry.
+ * Drop-in compatible with all Companion API routes.
+ */
+export const pool = {
+  async query<T extends QueryResultRow = any>(
+    text: string,
+    params?: any[]
+  ): Promise<QueryResult<T>> {
+    const retries = 3;
+    let lastError: any;
 
-export const sql = neon(process.env.DATABASE_URL || '');
+    for (let attempt = 1; attempt <= retries; attempt++) {
+      try {
+        return await getPool().query<T>(text, params);
+      } catch (err: any) {
+        lastError = err;
+        const isTransient =
+          err?.code === 'ECONNRESET' ||
+          err?.code === 'ETIMEDOUT' ||
+          err?.code === '57P01' ||
+          /Connection terminated|timeout/i.test(err?.message || '');
+
+        if (!isTransient || attempt === retries) {
+          throw err;
+        }
+        console.warn(
+          `[Supabase PG] Query failed (attempt ${attempt}/${retries}). Retrying...`,
+          err?.message
+        );
+        await new Promise((res) => setTimeout(res, 600 * attempt));
+      }
+    }
+
+    throw lastError;
+  },
+};

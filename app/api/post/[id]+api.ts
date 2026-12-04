@@ -1,106 +1,161 @@
-import { pool } from '@/db';
+import { supabase } from '@/services/supabase';
+import {
+  attachYouTubeFallback,
+  normalizeYouTubeUrl,
+  stripYouTubeFallback,
+} from '@/utils/youtube';
+
+const BASE_SELECT =
+  'id, author_id, title, content, prompt_used, tone, cover_image, created_at, likes_count, price, status, category, thumbnail_style, profiles!posts_author_id_fkey(full_name, avatar_url)';
+const EXTENDED_SELECT =
+  'id, author_id, title, content, prompt_used, tone, cover_image, youtube_url, created_at, likes_count, price, status, category, thumbnail_style, profiles!posts_author_id_fkey(full_name, avatar_url)';
+
+function isMissingColumnError(err: any): boolean {
+  const msg = String(err?.message || '').toLowerCase();
+  return err?.code === '42703' || msg.includes('youtube_url');
+}
 
 export async function GET(request: Request, { id }: { id: string }) {
   try {
     const url = new URL(request.url);
     const userId = url.searchParams.get('userId');
 
-    let query = `
-      SELECT 
-        p.id, p.title, p.content, p.prompt_used as prompt, p.tone, 
-        p.cover_image as "coverImage", p.created_at as "createdAt", 
-        p.likes_count as likes, p.price,
-        p.category, p.thumbnail_style as "thumbnailStyle",
-        u.full_name as author 
-      FROM posts p 
-      JOIN users u ON p.author_id = u.id 
-      WHERE p.id = $1
-    `;
-    let params: any[] = [id];
+    let { data: row, error } = await supabase
+      .from('posts')
+      .select(EXTENDED_SELECT)
+      .eq('id', id)
+      .maybeSingle();
 
-    if (userId && userId !== 'undefined') {
-      query = `
-        SELECT 
-          p.id, p.title, p.content, p.prompt_used as prompt, p.tone, 
-          p.cover_image as "coverImage", p.created_at as "createdAt", 
-          p.likes_count as likes, p.price,
-          p.category, p.thumbnail_style as "thumbnailStyle",
-          u.full_name as author,
-          CASE WHEN pu.id IS NOT NULL THEN true ELSE false END as "hasPurchased",
-          CASE WHEN lk.user_id IS NOT NULL THEN true ELSE false END as "isLiked"
-        FROM posts p 
-        JOIN users u ON p.author_id = u.id 
-        LEFT JOIN purchases pu ON pu.post_id = p.id AND pu.user_id = $2
-        LEFT JOIN likes lk ON lk.post_id = p.id AND lk.user_id = $2
-        WHERE p.id = $1
-      `;
-      params = [id, userId];
+    if (error && isMissingColumnError(error)) {
+      const retry = await supabase
+        .from('posts')
+        .select(BASE_SELECT)
+        .eq('id', id)
+        .maybeSingle();
+      row = retry.data as any;
+      error = retry.error;
     }
 
-    const result = await pool.query(query, params);
-    
-    if (result.rows.length === 0) {
+    if (error) throw error;
+    if (!row) {
       return Response.json({ error: 'Post not found' }, { status: 404 });
     }
 
-    const row = result.rows[0];
-    const post = {
-      id: row.id,
-      title: row.title,
-      content: row.content,
-      prompt: row.prompt,
-      tone: row.tone,
-      author: row.author,
-      createdAt: row.createdAt,
-      likes: row.likes,
-      coverImage: row.coverImage,
-      category: row.category,
-      thumbnailStyle: row.thumbnailStyle,
-      tags: [],
-      price: parseFloat(row.price || '0'),
-      hasPurchased: row.hasPurchased || false,
-      isLiked: row.isLiked || false
-    };
+    let hasPurchased = false;
+    let isLiked = false;
 
-    return Response.json(post);
+    if (userId && userId !== 'undefined') {
+      const [purchaseRes, likeRes] = await Promise.all([
+        supabase
+          .from('purchases')
+          .select('id')
+          .eq('post_id', id)
+          .eq('user_id', userId)
+          .eq('payment_status', 'completed')
+          .maybeSingle(),
+        supabase
+          .from('likes')
+          .select('user_id')
+          .eq('post_id', id)
+          .eq('user_id', userId)
+          .maybeSingle(),
+      ]);
+      hasPurchased = Boolean(purchaseRes.data);
+      isLiked = Boolean(likeRes.data);
+    }
+
+    const r: any = row;
+    const authorObj = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;
+    const stripped = stripYouTubeFallback(r.content || '');
+
+    return Response.json({
+      id: r.id,
+      authorId: r.author_id,
+      title: r.title,
+      content: stripped.content,
+      prompt: r.prompt_used || '',
+      tone: r.tone || '',
+      author: authorObj?.full_name || 'Companion',
+      authorAvatar: authorObj?.avatar_url || undefined,
+      createdAt: r.created_at,
+      likes: r.likes_count || 0,
+      coverImage: r.cover_image || undefined,
+      youtubeUrl: r.youtube_url || stripped.youtubeUrl || undefined,
+      category: r.category || undefined,
+      thumbnailStyle: r.thumbnail_style || undefined,
+      status: r.status || 'public',
+      tags: [],
+      price: parseFloat(String(r.price || '0')),
+      hasPurchased,
+      isLiked,
+    });
   } catch (error: any) {
     console.error(`API Error GET /api/post/${id}:`, error);
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: error?.message || 'Failed to load post' }, { status: 500 });
   }
 }
 
 export async function PUT(request: Request, { id }: { id: string }) {
   try {
     const body = await request.json();
-    
-    await pool.query(`
-      UPDATE posts 
-      SET title = $1, content = $2, prompt_used = $3, tone = $4, cover_image = $5, category = $6, thumbnail_style = $7
-      WHERE id = $8
-    `, [
-      body.title,
-      body.content,
-      body.prompt,
-      body.tone,
-      body.coverImage,
-      body.category,
-      body.thumbnailStyle,
-      id
-    ]);
+    const updatePayload: Record<string, any> = {};
+
+    if (body.title !== undefined) updatePayload.title = body.title;
+    if (body.content !== undefined) updatePayload.content = body.content;
+    if (body.prompt !== undefined) updatePayload.prompt_used = body.prompt;
+    if (body.tone !== undefined) updatePayload.tone = body.tone;
+    if (body.coverImage !== undefined) updatePayload.cover_image = body.coverImage || null;
+    if (body.youtubeUrl !== undefined) {
+      updatePayload.youtube_url = normalizeYouTubeUrl(body.youtubeUrl);
+    }
+    if (body.category !== undefined) updatePayload.category = body.category;
+    if (body.thumbnailStyle !== undefined) updatePayload.thumbnail_style = body.thumbnailStyle || null;
+    if (body.status !== undefined) {
+      updatePayload.status = body.status === 'private' ? 'private' : 'public';
+    }
+    if (body.price !== undefined) {
+      updatePayload.price = Math.max(0, parseFloat(body.price) || 0);
+    }
+
+    if (Object.keys(updatePayload).length === 0) {
+      return Response.json({ error: 'No fields to update' }, { status: 400 });
+    }
+
+    let { error } = await supabase.from('posts').update(updatePayload).eq('id', id);
+    if (error && isMissingColumnError(error)) {
+      const { youtube_url, ...fallbackPayload } = updatePayload;
+      if (body.youtubeUrl !== undefined) {
+        let baseContent = body.content;
+        if (baseContent === undefined) {
+          const { data: existing } = await supabase
+            .from('posts')
+            .select('content')
+            .eq('id', id)
+            .maybeSingle();
+          baseContent = existing?.content || '';
+        }
+        fallbackPayload.content = attachYouTubeFallback(baseContent, youtube_url);
+      }
+      const retry = await supabase.from('posts').update(fallbackPayload).eq('id', id);
+      error = retry.error;
+    }
+
+    if (error) throw error;
 
     return Response.json({ success: true });
   } catch (error: any) {
     console.error(`API Error PUT /api/post/${id}:`, error);
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: error?.message || 'Failed to update post' }, { status: 500 });
   }
 }
 
-export async function DELETE(request: Request, { id }: { id: string }) {
+export async function DELETE(_request: Request, { id }: { id: string }) {
   try {
-    await pool.query(`DELETE FROM posts WHERE id = $1`, [id]);
+    const { error } = await supabase.from('posts').delete().eq('id', id);
+    if (error) throw error;
     return Response.json({ success: true });
   } catch (error: any) {
     console.error(`API Error DELETE /api/post/${id}:`, error);
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: error?.message || 'Failed to delete post' }, { status: 500 });
   }
 }

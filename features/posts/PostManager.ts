@@ -5,6 +5,7 @@ const POSTS_STORAGE_KEY = '@companion_community_posts_v2';
 
 export interface Post {
   id: string;
+  authorId?: string;
   title: string;
   content: string;
   prompt: string;
@@ -16,22 +17,55 @@ export interface Post {
   tags: string[];
   isLiked?: boolean;
   coverImage?: string;
+  youtubeUrl?: string;
   category?: string;
   thumbnailStyle?: string;
+  status?: 'public' | 'private';
   price?: number;
   hasPurchased?: boolean;
+}
+
+export type PostEvent =
+  | { type: 'created'; post: Post }
+  | { type: 'updated'; post: Post }
+  | { type: 'deleted'; postId: string };
+
+type PostEventListener = (event: PostEvent) => void;
+const postListeners = new Set<PostEventListener>();
+
+export function subscribeToPostEvents(listener: PostEventListener): () => void {
+  postListeners.add(listener);
+  return () => {
+    postListeners.delete(listener);
+  };
+}
+
+export function emitPostEvent(event: PostEvent) {
+  postListeners.forEach((listener) => {
+    try {
+      listener(event);
+    } catch {}
+  });
 }
 
 export interface LoadPostsResult {
   posts: Post[];
   hasMore: boolean;
+  nextCursor?: string | null;
   error?: boolean;
 }
 
 /**
- * Load community posts from Neon DB via API with pagination
+ * Load community posts from Supabase via API with keyset cursor pagination
  */
-export async function loadPosts(userId?: string, search?: string, category?: string, limit?: number, offset?: number): Promise<LoadPostsResult> {
+export async function loadPosts(
+  userId?: string,
+  search?: string,
+  category?: string,
+  limit?: number,
+  offset?: number,
+  cursor?: string | null
+): Promise<LoadPostsResult> {
   try {
     let url = `${getApiBase()}/api/posts`;
     const params = new URLSearchParams();
@@ -39,24 +73,31 @@ export async function loadPosts(userId?: string, search?: string, category?: str
     if (search) params.append('search', search);
     if (category && category !== 'All') params.append('category', category);
     if (limit) params.append('limit', String(limit));
-    if (offset) params.append('offset', String(offset));
+    if (cursor) {
+      params.append('cursor', cursor);
+    } else if (offset) {
+      params.append('offset', String(offset));
+    }
     if (params.toString()) url += `?${params.toString()}`;
     
-    console.log('[loadPosts] fetching:', url);
     const res = await fetch(url);
     if (!res.ok) {
       const txt = await res.text();
       console.warn('[loadPosts] API error', res.status, txt.slice(0, 300));
-      return { posts: [], hasMore: false, error: true };
+      return { posts: [], hasMore: false, nextCursor: null, error: true };
     }
     const data = await res.json();
     if (data && Array.isArray(data.posts)) {
-      return { posts: data.posts, hasMore: data.hasMore ?? false };
+      return {
+        posts: data.posts,
+        hasMore: data.hasMore ?? false,
+        nextCursor: data.nextCursor ?? null,
+      };
     }
-    return { posts: [], hasMore: false, error: true };
+    return { posts: [], hasMore: false, nextCursor: null, error: true };
   } catch (err) {
     console.warn('Failed to load posts from API:', err);
-    return { posts: [], hasMore: false, error: true };
+    return { posts: [], hasMore: false, nextCursor: null, error: true };
   }
 }
 
@@ -87,8 +128,11 @@ export async function createPost(newPostData: {
   authorId: string;
   tags: string[];
   coverImage?: string;
+  youtubeUrl?: string;
   category?: string;
   thumbnailStyle?: string;
+  price?: number;
+  status?: 'public' | 'private';
 }): Promise<Post | null> {
   try {
     const res = await fetch(`${getApiBase()}/api/posts`, {
@@ -98,7 +142,11 @@ export async function createPost(newPostData: {
     });
     if (!res.ok) throw new Error('Failed to create post');
     const data = await res.json();
-    return await getPostById(data.post.id) || null;
+    const created = (await getPostById(data.post.id, newPostData.authorId)) || null;
+    if (created) {
+      emitPostEvent({ type: 'created', post: created });
+    }
+    return created;
   } catch (err) {
     console.error('API Error createPost:', err);
     return null;
@@ -115,6 +163,10 @@ export async function updatePost(id: string, updateData: Partial<Post>): Promise
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updateData),
     });
+    if (res.ok) {
+      const fresh = await getPostById(id);
+      if (fresh) emitPostEvent({ type: 'updated', post: fresh });
+    }
     return res.ok;
   } catch (err) {
     console.error('API Error updatePost:', err);
@@ -144,6 +196,9 @@ export async function deletePost(postId: string): Promise<boolean> {
     const res = await fetch(`${getApiBase()}/api/post/${postId}`, {
       method: 'DELETE',
     });
+    if (res.ok) {
+      emitPostEvent({ type: 'deleted', postId });
+    }
     return res.ok;
   } catch (err) {
     console.error('API Error deletePost:', err);

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, Pressable } from 'react-native';
-import { useTheme, borderRadius, shadows } from '@/constants/Theme';
+import { useTheme, borderRadius } from '@/constants/Theme';
 import Feather from '@expo/vector-icons/Feather';
 
 interface ConfirmModalProps {
@@ -21,26 +21,46 @@ export default function ConfirmModal({
   message,
   confirmText = 'Delete',
   cancelText = 'Cancel',
-  confirmColor = '#EF4444',
+  confirmColor,
   iconName = 'trash-2',
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
   const { colors, typography } = useTheme();
+  const actionColor = confirmColor ?? colors.error;
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <View style={styles.overlay}>
-        <View style={[styles.card, shadows.lg]}>
-          <View style={[styles.iconCircle, { backgroundColor: `${confirmColor}15` }]}>
-            <Feather name={iconName} size={28} color={confirmColor} />
+      <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <View style={[styles.iconCircle, { backgroundColor: `${actionColor}18` }]}>
+            <Feather name={iconName} size={26} color={actionColor} />
           </View>
 
-          <Text style={[styles.title, { color: colors.text, fontSize: typography.sizes.lg, fontWeight: typography.weights.bold }]}>
+          <Text
+            style={[
+              styles.title,
+              {
+                color: colors.text,
+                fontSize: typography.sizes.lg,
+                fontWeight: typography.weights.bold,
+              },
+            ]}
+          >
             {title}
           </Text>
 
-          <Text style={[styles.message, { color: colors.textSecondary, fontSize: typography.sizes.sm }]}>
+          <Text
+            style={[
+              styles.message,
+              { color: colors.textSecondary, fontSize: typography.sizes.sm },
+            ]}
+          >
             {message}
           </Text>
 
@@ -49,7 +69,10 @@ export default function ConfirmModal({
               onPress={onCancel}
               style={({ pressed }) => [
                 styles.cancelBtn,
-                { borderColor: colors.border, backgroundColor: pressed ? '#F8FAFC' : '#FFFFFF' },
+                {
+                  borderColor: colors.border,
+                  backgroundColor: pressed ? colors.surfaceMuted : colors.background,
+                },
               ]}
               hitSlop={8}
             >
@@ -60,7 +83,7 @@ export default function ConfirmModal({
               onPress={onConfirm}
               style={({ pressed }) => [
                 styles.confirmBtn,
-                { backgroundColor: confirmColor, opacity: pressed ? 0.9 : 1 },
+                { backgroundColor: actionColor, opacity: pressed ? 0.88 : 1 },
               ]}
               hitSlop={8}
             >
@@ -76,26 +99,25 @@ export default function ConfirmModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 28,
+    paddingHorizontal: 24,
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
-    padding: 24,
+    borderRadius: borderRadius.card,
+    borderWidth: 1,
+    padding: 22,
     width: '100%',
     maxWidth: 340,
     alignItems: 'center',
   },
   iconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 54,
+    height: 54,
+    borderRadius: borderRadius.card,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   title: {
     textAlign: 'center',
@@ -105,36 +127,36 @@ const styles = StyleSheet.create({
   message: {
     textAlign: 'center',
     lineHeight: 20,
-    marginBottom: 24,
-    paddingHorizontal: 8,
+    marginBottom: 22,
+    paddingHorizontal: 4,
   },
   buttonRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
     width: '100%',
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: borderRadius.card,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelText: {
     fontWeight: '700',
-    fontSize: 15,
+    fontSize: 14.5,
   },
   confirmBtn: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 14,
+    borderRadius: borderRadius.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmText: {
     color: '#FFFFFF',
     fontWeight: '700',
-    fontSize: 15,
+    fontSize: 14.5,
   },
 });

@@ -1,23 +1,39 @@
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { ErrorBoundaryProps } from 'expo-router';
 import Feather from '@expo/vector-icons/Feather';
+import { useTheme, borderRadius } from '@/constants/Theme';
 
 export default function GlobalError({ error, retry }: ErrorBoundaryProps) {
+  const { colors, typography } = useTheme();
+
   return (
-    <View style={styles.container}>
-      <Feather name="alert-circle" size={64} color="#EF4444" style={{ marginBottom: 20 }} />
-      <Text style={styles.title}>Something went wrong!</Text>
-      <Text style={styles.subtitle}>
-        We encountered an unexpected error. Please try again or restart the app.
-      </Text>
-      {__DEV__ && (
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>{error.message}</Text>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View style={styles.iconBox}>
+          <Feather name="alert-circle" size={34} color={colors.accent} />
         </View>
-      )}
-      <Pressable onPress={retry} style={styles.retryBtn}>
-        <Text style={styles.retryBtnText}>Try Again</Text>
-      </Pressable>
+        <Text style={[styles.title, { color: colors.text, fontFamily: typography.fonts.serif }]}>
+          Something went wrong
+        </Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+          We encountered an unexpected error. Please try again or restart the app.
+        </Text>
+        {__DEV__ && (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{error.message}</Text>
+          </View>
+        )}
+        <Pressable
+          onPress={retry}
+          style={({ pressed }) => [
+            styles.retryBtn,
+            { backgroundColor: colors.accent },
+            pressed && { opacity: 0.9 },
+          ]}
+        >
+          <Text style={styles.retryBtnText}>Try Again</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -28,41 +44,59 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
-    backgroundColor: '#F8FAFC',
+  },
+  card: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: borderRadius.card,
+    borderWidth: 1,
+    padding: 28,
+    alignItems: 'center',
+  },
+  iconBox: {
+    width: 60,
+    height: 60,
+    borderRadius: borderRadius.card,
+    backgroundColor: 'rgba(239,68,68,0.12)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: '#0F172A',
+    fontSize: 22,
+    fontWeight: '700',
     marginBottom: 8,
+    textAlign: 'center',
   },
   subtitle: {
-    fontSize: 16,
-    color: '#64748B',
+    fontSize: 14.5,
     textAlign: 'center',
-    marginBottom: 24,
+    lineHeight: 21,
+    marginBottom: 22,
   },
   errorContainer: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: 'rgba(239,68,68,0.1)',
+    borderColor: 'rgba(239,68,68,0.3)',
+    borderWidth: 1,
     padding: 12,
-    borderRadius: 8,
-    marginBottom: 24,
+    borderRadius: borderRadius.card,
+    marginBottom: 22,
     width: '100%',
   },
   errorText: {
-    color: '#991B1B',
+    color: '#EF4444',
     fontSize: 12,
-    fontFamily: 'Courier',
+    fontFamily: 'monospace',
   },
   retryBtn: {
-    backgroundColor: '#2563EB',
-    paddingHorizontal: 24,
+    width: '100%',
     paddingVertical: 14,
-    borderRadius: 12,
+    borderRadius: borderRadius.card,
+    alignItems: 'center',
   },
   retryBtnText: {
     color: '#FFFFFF',
     fontWeight: '700',
-    fontSize: 16,
+    fontSize: 15,
   },
 });

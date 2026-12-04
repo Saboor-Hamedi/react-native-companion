@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export const STORAGE_KEYS = {
-  EVENTS: '@companion_events',
   LESSON_PROGRESS: '@companion_lesson_progress',
   USER_PREFS: '@companion_user_prefs',
+  BOOKMARKS: '@companion_bookmarks',
 };
 
 export async function saveItem<T>(key: string, value: T): Promise<void> {

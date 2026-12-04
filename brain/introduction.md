@@ -1,4 +1,7 @@
-Here is the foundational **Introduction and Table of Contents** document for your project. You can save this file as `README.md` or `ARCHITECTURE.md` inside your main documentation or your `features` folder to give your AI agent absolute context before it writes a single line of code.
+npx supabase login
+npx supabase link --project-ref fxazprepmjlhnchkcykq
+npx supabase functions deploy companion-deepseek-ai
+npx supabase functions deploy companion-paypal
 
 ---
 

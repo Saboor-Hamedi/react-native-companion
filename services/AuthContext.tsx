@@ -30,7 +30,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const storedUser = await AsyncStorage.getItem('@companion_user_session');
         if (storedUser) {
-          setUser(JSON.parse(storedUser));
+          const parsed: User = JSON.parse(storedUser);
+          setUser(parsed);
+          // Silently sync latest role & profile info from server
+          if (parsed?.id) {
+            fetch(`${getApiBase()}/api/auth/profile?userId=${encodeURIComponent(parsed.id)}`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((data) => {
+                if (data?.user?.id) {
+                  setUser(data.user);
+                  AsyncStorage.setItem('@companion_user_session', JSON.stringify(data.user)).catch(() => {});
+                }
+              })
+              .catch(() => {});
+          }
         }
       } catch (err) {
         console.error('Failed to load session:', err);

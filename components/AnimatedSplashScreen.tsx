@@ -84,7 +84,7 @@ export default function AnimatedSplashScreen({ onAnimationComplete }: AnimatedSp
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 9999, // Ensure it sits on top of everything (iOS/Web)

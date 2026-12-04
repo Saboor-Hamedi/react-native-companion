@@ -9,8 +9,9 @@ import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import { HARDCODED_LESSONS } from '@/features/education/LessonData';
-import { loadEvents } from '@/features/calendar/MemoryManager';
+import { loadItem, STORAGE_KEYS } from '@/services/storage';
 import Header from '@/components/ui/Header';
+import TabScreenTransition from '@/components/ui/TabScreenTransition';
 import { getApiBase } from '@/utils/apiBase';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
@@ -18,11 +19,11 @@ import * as Haptics from 'expo-haptics';
 
 export default function ProfileScreen() {
   const { colors, typography } = useTheme();
-  const { user, updateUser } = useAuth();
+  const { user, updateUser, logout } = useAuth();
   const router = useRouter();
   
   const [completedCount, setCompletedCount] = useState<number>(0);
-  const [eventsCount, setEventsCount] = useState<number>(0);
+  const [savedCount, setSavedCount] = useState<number>(0);
 
   // Edit Profile State
   const [isEditModalVisible, setEditModalVisible] = useState(false);
@@ -30,10 +31,10 @@ export default function ProfileScreen() {
   const [editAvatar, setEditAvatar] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  // Populate edit state when opening modal
+  // Populate edit state when opening modal (trimmed cleanly so no stray whitespace)
   const openEditModal = () => {
     if (user) {
-      setEditName(user.fullName || '');
+      setEditName((user.fullName || '').trim());
       setEditAvatar(user.avatarUrl || '');
     }
     setEditModalVisible(true);
@@ -63,7 +64,7 @@ export default function ProfileScreen() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: user.id,
-          fullName: editName,
+          fullName: editName.trim(),
           avatarUrl: editAvatar
         })
       });
@@ -85,28 +86,80 @@ export default function ProfileScreen() {
     loadCompletedLessons().then((ids) => {
       if (isMounted) setCompletedCount(ids.length);
     });
-    loadEvents().then((evts) => {
-      if (isMounted) setEventsCount(evts.length);
+    loadItem<string[]>(STORAGE_KEYS.BOOKMARKS, []).then((ids) => {
+      if (isMounted) setSavedCount(ids.length);
     });
     return () => { isMounted = false; };
   }, []);
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
-      <Header title={user ? "Your Profile & Goals" : "Account"} subtitle={user ? "Track weekly consistency and achievements." : ""} />
+    <TabScreenTransition style={[styles.container, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle={colors.statusBarStyle} />
+      <Header
+        title={user ? "Profile" : "Account"}
+        subtitle={user ? "Your reading activity & progress" : "Sign in to access your account."}
+        rightNode={
+          user ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  router.push('/settings');
+                }}
+                style={({ pressed }) => [
+                  {
+                    width: 38,
+                    height: 38,
+                    borderRadius: borderRadius.card,
+                    backgroundColor: colors.surface,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    opacity: pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <Feather name="settings" size={18} color={colors.text} />
+              </Pressable>
+              <Pressable
+                onPress={async () => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  await logout();
+                  router.replace('/(tabs)');
+                }}
+                style={({ pressed }) => [
+                  {
+                    width: 38,
+                    height: 38,
+                    borderRadius: borderRadius.card,
+                    backgroundColor: colors.surface,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    opacity: pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <Feather name="log-out" size={18} color={colors.error} />
+              </Pressable>
+            </View>
+          ) : null
+        }
+      />
 
       {!user ? (
         <View style={styles.authGuard}>
-          <Feather name="user-x" size={48} color={colors.textSecondary} style={{ marginBottom: 16 }} />
+          <Feather name="user" size={44} color={colors.textSecondary} style={{ marginBottom: 16 }} />
           <Text style={[styles.guardTitle, { color: colors.text, fontFamily: typography.fonts.serif }]}>
             Sign In Required
           </Text>
           <Text style={[styles.guardSubtitle, { color: colors.textSecondary }]}>
-            Log in to view your profile, track your reading goals, and manage your account.
+            Log in to view your profile, use Companion AI, and manage your account.
           </Text>
           <Pressable 
-            style={[styles.guardBtn, { backgroundColor: colors.primary }]}
+            style={[styles.guardBtn, { backgroundColor: colors.accent, borderRadius: borderRadius.card }]}
             onPress={() => router.push('/auth')}
           >
             <Text style={styles.guardBtnText}>Sign In / Register</Text>
@@ -115,7 +168,7 @@ export default function ProfileScreen() {
       ) : (
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* Cover Banner & Profile Header */}
-        <View style={[styles.coverSection, shadows.sm, { borderColor: colors.border }]}>
+        <View style={[styles.coverSection, shadows.sm, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           {/* Background Image Banner */}
           <View style={styles.bannerContainer}>
             <Image
@@ -132,7 +185,7 @@ export default function ProfileScreen() {
           {/* Profile Image & Right Sidebar Name */}
           <View style={styles.profileRow}>
             {/* Round Profile Image on Bottom Left */}
-            <View style={[styles.avatarCircle, shadows.md, { borderColor: '#FFFFFF', backgroundColor: colors.primary }]}>
+            <View style={[styles.avatarCircle, shadows.md, { borderColor: colors.surface, backgroundColor: colors.primary }]}>
               <Image
                 source={{ uri: user.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop' }}
                 style={styles.avatarImage}
@@ -142,117 +195,197 @@ export default function ProfileScreen() {
 
             {/* Name on the right sidebar of the profile image */}
             <View style={styles.nameSidebar}>
-              <Text style={[styles.userName, { color: '#0F172A', fontSize: 22, fontWeight: '800' }]} numberOfLines={1}>
+              <Text style={[styles.userName, { color: colors.text, fontSize: 21, fontWeight: '800' }]} numberOfLines={1}>
                 {user.fullName}
               </Text>
               
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
-                <View style={styles.levelBadge}>
-                  <Feather name="award" size={14} color="#2563EB" style={{ marginRight: 6 }} />
-                  <Text style={{ color: '#2563EB', fontWeight: '700', fontSize: 12 }}>
+                <View style={[styles.levelBadge, { backgroundColor: colors.surfaceMuted }]}>
+                  <Feather name="award" size={13} color={colors.accent} style={{ marginRight: 6 }} />
+                  <Text style={{ color: colors.text, fontWeight: '700', fontSize: 12 }}>
                     {user.role === 'admin' ? 'Administrator' : 'Reader'}
                   </Text>
                 </View>
                 
                 <Pressable 
                   onPress={openEditModal} 
-                  style={({ pressed }) => [styles.editBtn, pressed && { opacity: 0.6 }]}
+                  style={({ pressed }) => [styles.editBtn, { backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.6 }]}
                 >
-                  <Feather name="edit-2" size={16} color="#475569" />
+                  <Feather name="edit-2" size={15} color={colors.text} />
                 </Pressable>
               </View>
             </View>
           </View>
         </View>
 
-        {/* Other things appearing under background image and profile header */}
+        {/* Stats */}
         <View style={styles.statsGrid}>
-          <View style={[styles.statBox, shadows.sm, { borderColor: colors.border }]}>
-            <Feather name="book-open" size={20} color="#0D9488" style={{ marginBottom: 8 }} />
+          <View style={[styles.statBox, shadows.sm, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Feather name="book-open" size={19} color={colors.accent} style={{ marginBottom: 8 }} />
             <Text style={[styles.statNum, { color: colors.text, fontSize: typography.sizes.xl, fontWeight: typography.weights.bold }]}>
               {completedCount} / {HARDCODED_LESSONS.length}
             </Text>
             <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Lessons Mastered</Text>
           </View>
 
-          <View style={[styles.statBox, shadows.sm, { borderColor: colors.border }]}>
-            <Feather name="calendar" size={20} color="#3B82F6" style={{ marginBottom: 8 }} />
+          <View style={[styles.statBox, shadows.sm, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Feather name="bookmark" size={19} color={colors.text} style={{ marginBottom: 8 }} />
             <Text style={[styles.statNum, { color: colors.text, fontSize: typography.sizes.xl, fontWeight: typography.weights.bold }]}>
-              {eventsCount}
+              {savedCount}
             </Text>
-            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Saved Calendar Events</Text>
+            <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Saved Posts</Text>
           </View>
         </View>
 
-        <View style={[styles.goalsSection, shadows.sm, { borderColor: colors.border }]}>
+        <View style={[styles.goalsSection, shadows.sm, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <WeeklyGoals />
         </View>
 
-        <View style={[styles.prefCard, shadows.sm, { borderColor: colors.border }]}>
+        <Pressable
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            router.push('/settings');
+          }}
+          style={({ pressed }) => [styles.prefCard, shadows.sm, { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}
+        >
           <View style={styles.prefRow}>
-            <View style={[styles.prefIcon, { backgroundColor: '#F3E8FF' }]}>
-              <Feather name="bell" size={18} color="#8B5CF6" />
+            <View style={[styles.prefIcon, { backgroundColor: colors.surfaceMuted, borderRadius: borderRadius.card }]}>
+              <Feather name="sliders" size={18} color={colors.text} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.prefTitle, { color: colors.text }]}>Scheduled Alert Reminders</Text>
-              <Text style={[styles.prefSub, { color: colors.textSecondary }]}>Reminders trigger strictly at scheduled times.</Text>
+              <Text style={[styles.prefTitle, { color: colors.text }]}>Companion Settings</Text>
+              <Text style={[styles.prefSub, { color: colors.textSecondary }]}>Theme, PayPal billing, privacy & security.</Text>
             </View>
-            <View style={[styles.badgeActive, { backgroundColor: '#ECFDF5' }]}>
-              <Text style={{ color: '#10B981', fontWeight: '700', fontSize: 12 }}>Enabled</Text>
-            </View>
+            <Feather name="chevron-right" size={18} color={colors.textSecondary} />
           </View>
-        </View>
+        </Pressable>
       </ScrollView>
       )}
 
-      {/* Edit Profile Modal */}
+      {/* Edit Profile Modal — fully theme-aware across Light, Warm & Dark */}
       <Modal visible={isEditModalVisible} animationType="slide" transparent={true} onRequestClose={() => setEditModalVisible(false)}>
         <View style={styles.modalOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setEditModalVisible(false)} />
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ justifyContent: 'flex-end', flex: 1 }} pointerEvents="box-none">
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Edit Profile</Text>
-              <Pressable onPress={() => setEditModalVisible(false)} style={({ pressed }) => [styles.closeModalBtn, pressed && { opacity: 0.5 }]}>
-                <Feather name="x" size={24} color="#0F172A" />
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ justifyContent: 'flex-end', flex: 1 }} pointerEvents="box-none">
+            <View
+              style={[
+                styles.modalContent,
+                {
+                  backgroundColor: colors.surface,
+                  borderTopColor: colors.border,
+                  borderLeftColor: colors.border,
+                  borderRightColor: colors.border,
+                },
+              ]}
+            >
+              {/* Drag Handle */}
+              <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
+
+              <View style={styles.modalHeader}>
+                <View>
+                  <Text style={[styles.modalTitle, { color: colors.text, fontFamily: typography.fonts.serif }]}>
+                    Edit Profile
+                  </Text>
+                  <Text style={[styles.modalSubtitle, { color: colors.textSecondary }]}>
+                    Update your display name and photo
+                  </Text>
+                </View>
+                <Pressable
+                  onPress={() => setEditModalVisible(false)}
+                  style={({ pressed }) => [
+                    styles.closeModalBtn,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+                    pressed && { opacity: 0.6 },
+                  ]}
+                >
+                  <Feather name="x" size={18} color={colors.text} />
+                </Pressable>
+              </View>
+
+              {/* Avatar Preview & Picker */}
+              <View style={[styles.modalAvatarRow, { backgroundColor: colors.background, borderColor: colors.border }]}>
+                <View style={[styles.modalAvatarCircle, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
+                  {editAvatar ? (
+                    <Image source={{ uri: editAvatar }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+                  ) : (
+                    <Feather name="user" size={26} color={colors.textSecondary} />
+                  )}
+                </View>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={[styles.avatarHintTitle, { color: colors.text }]}>Profile Photo</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <Pressable
+                      onPress={handlePickAvatar}
+                      style={({ pressed }) => [
+                        styles.avatarActionBtn,
+                        { backgroundColor: colors.surface, borderColor: colors.border },
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Feather name="camera" size={13} color={colors.text} />
+                      <Text style={[styles.avatarActionText, { color: colors.text }]}>
+                        {editAvatar ? 'Change' : 'Upload'}
+                      </Text>
+                    </Pressable>
+                    {editAvatar ? (
+                      <Pressable
+                        onPress={() => setEditAvatar('')}
+                        style={({ pressed }) => [
+                          styles.avatarActionBtn,
+                          { backgroundColor: 'rgba(239,68,68,0.1)', borderColor: 'rgba(239,68,68,0.28)' },
+                          pressed && { opacity: 0.75 },
+                        ]}
+                      >
+                        <Feather name="trash-2" size={13} color={colors.error} />
+                        <Text style={[styles.avatarActionText, { color: colors.error }]}>Remove</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+
+              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>FULL NAME</Text>
+              <TextInput
+                style={[
+                  styles.modalInput,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                    color: colors.text,
+                  },
+                ]}
+                value={editName}
+                onChangeText={setEditName}
+                placeholder="Enter your name"
+                placeholderTextColor={colors.textSecondary}
+                autoCorrect={false}
+                returnKeyType="done"
+              />
+
+              <Pressable
+                style={({ pressed }) => [
+                  styles.saveBtn,
+                  { backgroundColor: colors.accent },
+                  pressed && { transform: [{ scale: 0.985 }], opacity: 0.92 },
+                  isSaving && { opacity: 0.7 },
+                ]}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  handleSaveProfile();
+                }}
+                disabled={isSaving}
+              >
+                {isSaving ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.saveBtnText}>Save Changes</Text>
+                )}
               </Pressable>
             </View>
-            
-            <Text style={styles.inputLabel}>Full Name</Text>
-            <TextInput
-              style={[styles.modalInput, { borderColor: colors.border, color: colors.text }]}
-              value={editName}
-              onChangeText={setEditName}
-              placeholder="Your name"
-            />
-            
-            <Text style={styles.inputLabel}>Avatar Image</Text>
-            <Pressable onPress={handlePickAvatar} style={{ padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 12, alignItems: 'center', backgroundColor: '#F8FAFC', flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: 20 }}>
-              <Feather name="image" size={18} color={colors.textSecondary} />
-              <Text style={{ color: colors.textSecondary, fontWeight: '600' }}>{editAvatar ? 'Change Avatar Image' : 'Select from Camera Roll'}</Text>
-            </Pressable>
-            {editAvatar ? (
-              <View style={{ alignItems: 'center', marginBottom: 20 }}>
-                <Image source={{ uri: editAvatar }} style={{ width: 80, height: 80, borderRadius: 40 }} />
-              </View>
-            ) : null}
-            
-            <Pressable
-              style={({ pressed }) => [
-                styles.saveBtn,
-                pressed && { transform: [{ scale: 0.98 }] }
-              ]}
-              onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); handleSaveProfile(); }}
-              disabled={isSaving}
-            >
-              {isSaving ? <ActivityIndicator color="#FFF" /> : <Text style={styles.saveBtnText}>Save Changes</Text>}
-            </Pressable>
-          </View>
-        </KeyboardAvoidingView>
-      </View>
+          </KeyboardAvoidingView>
+        </View>
       </Modal>
-
-    </View>
+    </TabScreenTransition>
   );
 }
 
@@ -261,14 +394,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scroll: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 120,
-    gap: 16,
+    paddingHorizontal: 5,
+    paddingTop: 5,
+    paddingBottom: 112,
+    gap: 8,
+    width: '100%',
+    maxWidth: 740,
+    alignSelf: 'center',
   },
   coverSection: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
+    borderRadius: borderRadius.card,
     borderWidth: 1,
     overflow: 'hidden',
   },
@@ -282,7 +417,7 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   bannerOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.1)',
   },
   profileRow: {
@@ -359,73 +494,128 @@ const styles = StyleSheet.create({
   editBtn: {
     marginLeft: 12,
     padding: 8,
-    borderRadius: 16,
-    backgroundColor: '#F1F5F9',
+    borderRadius: borderRadius.card,
   },
   modalOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: 'rgba(0,0,0,0.52)',
   },
   modalContent: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 32,
-    borderTopRightRadius: 32,
-    padding: 24,
-    paddingBottom: 40,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    paddingHorizontal: 22,
+    paddingTop: 12,
+    paddingBottom: 34,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
+    elevation: 10,
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 16,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 18,
   },
   modalTitle: {
     fontSize: 22,
-    fontWeight: '800',
+    fontWeight: '700',
+  },
+  modalSubtitle: {
+    fontSize: 12.5,
+    marginTop: 2,
   },
   closeModalBtn: {
-    padding: 4,
+    width: 34,
+    height: 34,
+    borderRadius: borderRadius.card,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalAvatarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 12,
+    borderRadius: borderRadius.card,
+    borderWidth: 1,
+    marginBottom: 18,
+  },
+  modalAvatarCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 1.5,
+    overflow: 'hidden',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarHintTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  avatarActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: borderRadius.card,
+    borderWidth: 1,
+  },
+  avatarActionText: {
+    fontSize: 12.5,
+    fontWeight: '700',
   },
   inputLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#64748B',
-    marginBottom: 8,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.7,
+    marginBottom: 7,
   },
   modalInput: {
-    height: 52,
+    height: 48,
     borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    fontSize: 16,
+    borderRadius: borderRadius.card,
+    paddingHorizontal: 14,
+    fontSize: 15,
     marginBottom: 20,
   },
   saveBtn: {
-    height: 52,
-    borderRadius: 26,
+    height: 50,
+    borderRadius: borderRadius.card,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 8,
+    marginTop: 4,
   },
   saveBtnText: {
-    color: '#FFF',
-    fontSize: 16,
+    color: '#FFFFFF',
+    fontSize: 15,
     fontWeight: '700',
   },
   levelBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#EFF6FF',
     alignSelf: 'flex-start',
     paddingHorizontal: 12,
     paddingVertical: 5,
-    borderRadius: 14,
+    borderRadius: borderRadius.card,
   },
   statsGrid: {
     flexDirection: 'row',
@@ -433,8 +623,7 @@ const styles = StyleSheet.create({
   },
   statBox: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
+    borderRadius: borderRadius.card,
     padding: 18,
     borderWidth: 1,
   },
@@ -446,14 +635,12 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   goalsSection: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
+    borderRadius: borderRadius.card,
     padding: 20,
     borderWidth: 1,
   },
   prefCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
+    borderRadius: borderRadius.card,
     padding: 18,
     borderWidth: 1,
   },

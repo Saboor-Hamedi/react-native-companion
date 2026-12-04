@@ -1,27 +1,35 @@
-import { pool } from '@/db';
+import { supabase } from '@/services/supabase';
 
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
     const userId = url.searchParams.get('userId');
+    if (!userId) return Response.json([]);
 
-    if (!userId) {
-      return Response.json({ error: 'Missing userId' }, { status: 400 });
+    const { data, error } = await supabase
+      .from('search_history')
+      .select('query, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    if (error) throw error;
+
+    const seen = new Set<string>();
+    const unique: { query: string }[] = [];
+    for (const row of data || []) {
+      const q = String(row.query || '').trim();
+      if (q && !seen.has(q.toLowerCase())) {
+        seen.add(q.toLowerCase());
+        unique.push({ query: q });
+        if (unique.length >= 10) break;
+      }
     }
 
-    const result = await pool.query(`
-      SELECT DISTINCT query, MAX(created_at) as created_at
-      FROM search_history
-      WHERE user_id = $1
-      GROUP BY query
-      ORDER BY created_at DESC
-      LIMIT 10
-    `, [userId]);
-
-    return Response.json(result.rows);
-  } catch (err) {
-    console.error('Failed to get search history:', err);
-    return Response.json({ error: 'Failed to load history' }, { status: 500 });
+    return Response.json(unique);
+  } catch (error: any) {
+    console.warn('API Error GET /api/search/history:', error?.message);
+    return Response.json([]);
   }
 }
 
@@ -30,20 +38,16 @@ export async function DELETE(request: Request) {
     const url = new URL(request.url);
     const userId = url.searchParams.get('userId');
     const query = url.searchParams.get('query');
+    if (!userId) return Response.json({ success: false }, { status: 400 });
 
-    if (!userId) {
-      return Response.json({ error: 'Missing userId' }, { status: 400 });
-    }
+    let del = supabase.from('search_history').delete().eq('user_id', userId);
+    if (query) del = del.eq('query', query);
 
-    if (query) {
-      await pool.query('DELETE FROM search_history WHERE user_id = $1 AND query = $2', [userId, query]);
-    } else {
-      await pool.query('DELETE FROM search_history WHERE user_id = $1', [userId]);
-    }
-
+    const { error } = await del;
+    if (error) throw error;
     return Response.json({ success: true });
-  } catch (err) {
-    console.error('Failed to clear search history:', err);
-    return Response.json({ error: 'Failed to clear history' }, { status: 500 });
+  } catch (error: any) {
+    console.warn('API Error DELETE /api/search/history:', error?.message);
+    return Response.json({ error: error?.message }, { status: 500 });
   }
 }

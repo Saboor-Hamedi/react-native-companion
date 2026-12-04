@@ -26,13 +26,19 @@ export default function StatusModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={[styles.card, shadows.lg, { borderColor: '#F1F5F9' }]}>
+      <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>
+        <View
+          style={[
+            styles.card,
+            shadows.lg,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <View style={[styles.iconCircle, { backgroundColor: `${color}18` }]}>
             <Feather name={iconName} size={32} color={color} />
           </View>
 
-          <Text style={[styles.title, { color: colors.text, fontSize: typography.sizes.xl, fontWeight: typography.weights.bold }]}>
+          <Text style={[styles.title, { color: colors.text, fontSize: typography.sizes.xl, fontWeight: typography.weights.bold, fontFamily: typography.fonts.serif }]}>
             {title}
           </Text>
 
@@ -59,50 +65,43 @@ export default function StatusModal({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 28,
   },
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    padding: 28,
+    borderRadius: borderRadius.card,
+    padding: 26,
     width: '100%',
-    maxWidth: 340,
+    maxWidth: 360,
     alignItems: 'center',
     borderWidth: 1,
   },
   iconCircle: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 64,
+    height: 64,
+    borderRadius: borderRadius.card,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 18,
+    marginBottom: 16,
   },
   title: {
     textAlign: 'center',
     marginBottom: 8,
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
   },
   message: {
     textAlign: 'center',
     lineHeight: 22,
-    marginBottom: 26,
+    marginBottom: 24,
     paddingHorizontal: 6,
   },
   button: {
     width: '100%',
     paddingVertical: 14,
-    borderRadius: 16,
+    borderRadius: borderRadius.card,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
   },
   buttonText: {
     color: '#FFFFFF',
