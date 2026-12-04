@@ -1,11 +1,16 @@
 import { supabase } from '@/services/supabase';
+import { requireAuthenticatedUser } from '@/services/sessionToken';
 import bcrypt from 'bcryptjs';
 
 export async function PUT(request: Request) {
   try {
-    const { userId, currentPassword, newPassword } = await request.json();
+    const auth = await requireAuthenticatedUser(request);
+    if (auth.errorResponse) return auth.errorResponse;
 
-    if (!userId || !currentPassword || !newPassword) {
+    const { currentPassword, newPassword } = await request.json();
+    const userId = auth.user.id;
+
+    if (!currentPassword || !newPassword) {
       return Response.json({ error: 'All password fields are required.' }, { status: 400 });
     }
 

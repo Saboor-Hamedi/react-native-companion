@@ -57,7 +57,6 @@ export default function SettingsHubScreen() {
   const handleSignOut = async () => {
     setConfirmSignOut(false);
     await logout();
-    addNotification('Logged Out', 'You have been signed out safely.', 'log-out', colors.accent);
     router.replace('/(tabs)');
   };
 
@@ -170,12 +169,12 @@ export default function SettingsHubScreen() {
         <SettingsRow
           icon="lock"
           title="Privacy Policy"
-          onPress={() => setLegalDoc('privacy')}
+          onPress={() => router.push('/privacy')}
         />
         <SettingsRow
           icon="file-text"
           title="Terms of Service"
-          onPress={() => setLegalDoc('terms')}
+          onPress={() => router.push('/terms')}
         />
         <SettingsRow
           icon="share-2"

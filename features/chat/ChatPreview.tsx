@@ -10,7 +10,7 @@ export default function ChatPreview() {
 
   return (
     <FeatureCard
-      gradientColors={colors.chatGradient}
+      gradientColors={[colors.primary, colors.accent]}
       contentStyle={styles.cardContent}
       onPress={() => router.push('/(tabs)/lessons')}
     >

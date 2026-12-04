@@ -12,6 +12,7 @@ import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useTheme, borderRadius } from '@/constants/Theme';
 import { useAuth } from '@/services/AuthContext';
+import { getAuthHeaders } from '@/services/authHeaders';
 import { getApiBase } from '@/utils/apiBase';
 import { isAdmin, normalizeRole, ROLE_META, UserRole } from '@/utils/roles';
 import { addNotification } from '@/services/notificationStore';
@@ -48,8 +49,10 @@ export default function ManageUsersScreen() {
     setLoading(true);
     setErrorMsg('');
     try {
+      const headers = await getAuthHeaders();
       const res = await fetch(
-        `${getApiBase()}/api/admin/users?adminId=${encodeURIComponent(user.id)}`
+        `${getApiBase()}/api/admin/users?adminId=${encodeURIComponent(user.id)}`,
+        { headers }
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Could not load users');
@@ -82,9 +85,10 @@ export default function ManageUsersScreen() {
     Haptics.selectionAsync();
 
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`${getApiBase()}/api/admin/users`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           adminId: user.id,
           targetUserId: target.id,

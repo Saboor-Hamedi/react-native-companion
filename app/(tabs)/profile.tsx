@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import WeeklyGoals from '@/features/education/WeeklyGoals';
 import { loadCompletedLessons } from '@/features/education/LessonEngine';
 import { useAuth } from '@/services/AuthContext';
+import { getAuthHeaders } from '@/services/authHeaders';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
@@ -59,9 +60,10 @@ export default function ProfileScreen() {
     if (!user) return;
     setIsSaving(true);
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`${getApiBase()}/api/auth/profile`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           id: user.id,
           fullName: editName.trim(),
@@ -72,7 +74,7 @@ export default function ProfileScreen() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update profile');
       
-      await updateUser(data.user);
+      await updateUser(data.user, data.token);
       setEditModalVisible(false);
     } catch (err: any) {
       Alert.alert('Error', err.message);

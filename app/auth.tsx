@@ -101,14 +101,8 @@ export default function AuthScreen() {
         }
       }
 
-      await login(data.user as User);
+      await login(data.user as User, data.token);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      addNotification(
-        isLogin ? 'Welcome Back' : 'Account Created',
-        `Signed in as ${data.user.fullName || trimmedEmail}.`,
-        'check-circle',
-        '#059669'
-      );
       router.replace('/(tabs)');
     } catch (err: any) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);

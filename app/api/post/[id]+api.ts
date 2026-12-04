@@ -1,4 +1,5 @@
 import { supabase } from '@/services/supabase';
+import { requireAuthenticatedUser } from '@/services/sessionToken';
 import {
   attachYouTubeFallback,
   normalizeYouTubeUrl,
@@ -97,6 +98,20 @@ export async function GET(request: Request, { id }: { id: string }) {
 
 export async function PUT(request: Request, { id }: { id: string }) {
   try {
+    const auth = await requireAuthenticatedUser(request);
+    if (auth.errorResponse) return auth.errorResponse;
+
+    if (auth.user.role !== 'admin' && auth.user.role !== 'manager') {
+      const { data: postRow } = await supabase
+        .from('posts')
+        .select('author_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (!postRow || postRow.author_id !== auth.user.id) {
+        return Response.json({ error: 'You do not have permission to edit this post.' }, { status: 403 });
+      }
+    }
+
     const body = await request.json();
     const updatePayload: Record<string, any> = {};
 
@@ -149,13 +164,27 @@ export async function PUT(request: Request, { id }: { id: string }) {
   }
 }
 
-export async function DELETE(_request: Request, { id }: { id: string }) {
+export async function DELETE(request: Request, { id }: { id: string }) {
   try {
+    const auth = await requireAuthenticatedUser(request);
+    if (auth.errorResponse) return auth.errorResponse;
+
+    if (auth.user.role !== 'admin' && auth.user.role !== 'manager') {
+      const { data: postRow } = await supabase
+        .from('posts')
+        .select('author_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (!postRow || postRow.author_id !== auth.user.id) {
+        return Response.json({ error: 'You do not have permission to delete this post.' }, { status: 403 });
+      }
+    }
+
     const { error } = await supabase.from('posts').delete().eq('id', id);
     if (error) throw error;
     return Response.json({ success: true });
   } catch (error: any) {
     console.error(`API Error DELETE /api/post/${id}:`, error);
-    return Response.json({ error: error?.message || 'Failed to delete post' }, { status: 500 });
+    return Response.json({ error: 'Could not delete post right now.' }, { status: 500 });
   }
 }

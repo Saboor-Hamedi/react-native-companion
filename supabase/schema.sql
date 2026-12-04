@@ -199,10 +199,5 @@ DROP POLICY IF EXISTS "Allow app access to purchases" ON public.purchases;
 DROP POLICY IF EXISTS "Allow app access to payment_transactions" ON public.payment_transactions;
 DROP POLICY IF EXISTS "Allow app access to search_history" ON public.search_history;
 
-
-CREATE POLICY "Allow app access to profiles" ON public.profiles FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow app access to posts" ON public.posts FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow app access to likes" ON public.likes FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow app access to purchases" ON public.purchases FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow app access to payment_transactions" ON public.payment_transactions FOR ALL USING (true) WITH CHECK (true);
-CREATE POLICY "Allow app access to search_history" ON public.search_history FOR ALL USING (true) WITH CHECK (true);
+-- Intentionally NO public anon/authenticated policies:
+-- All reads & writes go through Companion's server API routes using SUPABASE_SERVICE_ROLE_KEY.

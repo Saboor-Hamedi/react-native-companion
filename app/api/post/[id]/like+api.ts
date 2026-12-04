@@ -1,13 +1,12 @@
 import { supabase } from '@/services/supabase';
+import { requireAuthenticatedUser } from '@/services/sessionToken';
 
 export async function POST(request: Request, { id }: { id: string }) {
   try {
-    const body = await request.json().catch(() => ({}));
-    const userId = body.userId;
+    const auth = await requireAuthenticatedUser(request);
+    if (auth.errorResponse) return auth.errorResponse;
 
-    if (!userId) {
-      return Response.json({ error: 'userId is required' }, { status: 400 });
-    }
+    const userId = auth.user.id;
 
     const { data: existing } = await supabase
       .from('likes')

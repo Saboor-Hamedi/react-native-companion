@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApiBase } from '@/utils/apiBase';
+import { getAuthHeaders } from '@/services/authHeaders';
 
 const POSTS_STORAGE_KEY = '@companion_community_posts_v2';
 
@@ -135,9 +136,10 @@ export async function createPost(newPostData: {
   status?: 'public' | 'private';
 }): Promise<Post | null> {
   try {
+    const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(`${getApiBase()}/api/posts`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(newPostData),
     });
     if (!res.ok) throw new Error('Failed to create post');
@@ -158,9 +160,10 @@ export async function createPost(newPostData: {
  */
 export async function updatePost(id: string, updateData: Partial<Post>): Promise<boolean> {
   try {
+    const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(`${getApiBase()}/api/post/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(updateData),
     });
     if (res.ok) {
@@ -176,9 +179,10 @@ export async function updatePost(id: string, updateData: Partial<Post>): Promise
 
 export async function toggleLikePost(postId: string, userId: string): Promise<boolean> {
   try {
+    const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(`${getApiBase()}/api/post/${postId}/like`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ userId })
     });
     return res.ok;
@@ -193,8 +197,10 @@ export async function toggleLikePost(postId: string, userId: string): Promise<bo
  */
 export async function deletePost(postId: string): Promise<boolean> {
   try {
+    const headers = await getAuthHeaders();
     const res = await fetch(`${getApiBase()}/api/post/${postId}`, {
       method: 'DELETE',
+      headers,
     });
     if (res.ok) {
       emitPostEvent({ type: 'deleted', postId });

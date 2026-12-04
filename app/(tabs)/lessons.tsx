@@ -222,7 +222,7 @@ export default function LessonsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
+      <StatusBar barStyle={colors.statusBarStyle} />
       <Header title="Interactive Curriculum" subtitle="Master Language, Technology & Science lessons." />
 
       <View style={styles.categoriesWrapper}>

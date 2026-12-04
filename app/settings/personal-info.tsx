@@ -14,6 +14,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Haptics from 'expo-haptics';
 import { useTheme, borderRadius } from '@/constants/Theme';
 import { useAuth } from '@/services/AuthContext';
+import { getAuthHeaders } from '@/services/authHeaders';
 import { addNotification } from '@/services/notificationStore';
 import { getApiBase } from '@/utils/apiBase';
 import { SettingsScreenShell, SettingsSection } from '@/components/settings/SettingsLayout';
@@ -62,9 +63,10 @@ export default function PersonalInfoScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`${getApiBase()}/api/auth/profile`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           id: user.id,
           fullName: fullName.trim(),
@@ -75,7 +77,7 @@ export default function PersonalInfoScreen() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not update profile.');
 
-      await updateUser(data.user);
+      await updateUser(data.user, data.token);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       addNotification(
         'Profile Updated',

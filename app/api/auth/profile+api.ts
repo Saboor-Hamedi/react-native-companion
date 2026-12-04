@@ -1,4 +1,5 @@
 import { supabase } from '@/services/supabase';
+import { requireAuthenticatedUser, signSessionToken } from '@/services/sessionToken';
 
 export async function GET(request: Request) {
   try {
@@ -19,7 +20,10 @@ export async function GET(request: Request) {
       return Response.json({ error: 'User not found' }, { status: 404 });
     }
 
+    const token = signSessionToken(data.id, data.role);
+
     return Response.json({
+      token,
       user: {
         id: data.id,
         email: data.email,
@@ -30,16 +34,19 @@ export async function GET(request: Request) {
     });
   } catch (error: any) {
     console.error('API Error GET /api/auth/profile:', error);
-    return Response.json({ error: error?.message || 'Failed to load profile' }, { status: 500 });
+    return Response.json({ error: 'Unable to load profile.' }, { status: 500 });
   }
 }
 
 export async function PUT(request: Request) {
   try {
-    const { id, fullName, avatarUrl } = await request.json();
+    const auth = await requireAuthenticatedUser(request);
+    if (auth.errorResponse) return auth.errorResponse;
 
-    if (!id || !fullName) {
-      return Response.json({ error: 'Missing required fields' }, { status: 400 });
+    const { fullName, avatarUrl } = await request.json();
+
+    if (!fullName) {
+      return Response.json({ error: 'Display name is required.' }, { status: 400 });
     }
 
     const { data, error } = await supabase
@@ -49,17 +56,20 @@ export async function PUT(request: Request) {
         avatar_url: avatarUrl?.trim() || null,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', id)
+      .eq('id', auth.user.id)
       .select('id, email, full_name, role, avatar_url')
       .single();
 
     if (error) throw error;
     if (!data) {
-      return Response.json({ error: 'User not found' }, { status: 404 });
+      return Response.json({ error: 'User not found.' }, { status: 404 });
     }
+
+    const token = signSessionToken(data.id, data.role);
 
     return Response.json({
       success: true,
+      token,
       user: {
         id: data.id,
         email: data.email,
@@ -70,6 +80,6 @@ export async function PUT(request: Request) {
     });
   } catch (error: any) {
     console.error('API Error /api/auth/profile:', error);
-    return Response.json({ error: error?.message || 'Failed to update profile' }, { status: 500 });
+    return Response.json({ error: 'Could not update profile right now.' }, { status: 500 });
   }
 }

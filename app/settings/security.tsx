@@ -11,6 +11,7 @@ import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useTheme, borderRadius } from '@/constants/Theme';
 import { useAuth } from '@/services/AuthContext';
+import { getAuthHeaders } from '@/services/authHeaders';
 import { addNotification } from '@/services/notificationStore';
 import { getApiBase } from '@/utils/apiBase';
 import { SettingsScreenShell, SettingsSection } from '@/components/settings/SettingsLayout';
@@ -115,9 +116,10 @@ export default function SecurityScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`${getApiBase()}/api/auth/password`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           userId: user.id,
           currentPassword,

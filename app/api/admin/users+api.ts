@@ -1,33 +1,19 @@
 import { supabase } from '@/services/supabase';
+import { requireAuthenticatedUser } from '@/services/sessionToken';
 
 const ALLOWED_ROLES = ['admin', 'manager', 'reader'] as const;
 type AllowedRole = (typeof ALLOWED_ROLES)[number];
 
-async function verifyAdmin(adminId: string) {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id, role')
-    .eq('id', adminId)
-    .maybeSingle();
-
-  if (error) throw error;
-  return Boolean(data && data.role === 'admin');
-}
-
 export async function GET(request: Request) {
   try {
+    const auth = await requireAuthenticatedUser(request);
+    if (auth.errorResponse) return auth.errorResponse;
+    if (auth.user.role !== 'admin') {
+      return Response.json({ error: 'Admin access required.' }, { status: 403 });
+    }
+
     const url = new URL(request.url);
-    const adminId = url.searchParams.get('adminId') || url.searchParams.get('userId') || '';
     const search = (url.searchParams.get('search') || '').trim();
-
-    if (!adminId) {
-      return Response.json({ error: 'adminId is required' }, { status: 400 });
-    }
-
-    const ok = await verifyAdmin(adminId);
-    if (!ok) {
-      return Response.json({ error: 'Admin access required' }, { status: 403 });
-    }
 
     let query = supabase
       .from('profiles')
@@ -60,24 +46,24 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const auth = await requireAuthenticatedUser(request);
+    if (auth.errorResponse) return auth.errorResponse;
+    if (auth.user.role !== 'admin') {
+      return Response.json({ error: 'Admin access required.' }, { status: 403 });
+    }
+
     const body = await request.json();
-    const adminId = String(body.adminId || '').trim();
     const targetUserId = String(body.targetUserId || '').trim();
     const nextRole = String(body.role || '').toLowerCase().trim() as AllowedRole;
 
-    if (!adminId || !targetUserId || !ALLOWED_ROLES.includes(nextRole)) {
+    if (!targetUserId || !ALLOWED_ROLES.includes(nextRole)) {
       return Response.json(
-        { error: 'Valid adminId, targetUserId, and role (admin | manager | reader) are required.' },
+        { error: 'Please select a valid user and role.' },
         { status: 400 }
       );
     }
 
-    const ok = await verifyAdmin(adminId);
-    if (!ok) {
-      return Response.json({ error: 'Admin access required' }, { status: 403 });
-    }
-
-    if (adminId === targetUserId && nextRole !== 'admin') {
+    if (auth.user.id === targetUserId && nextRole !== 'admin') {
       return Response.json(
         { error: 'You cannot demote your own admin account.' },
         { status: 400 }

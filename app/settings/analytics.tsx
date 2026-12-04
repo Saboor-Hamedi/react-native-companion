@@ -6,6 +6,7 @@ import Feather from '@expo/vector-icons/Feather';
 import * as Haptics from 'expo-haptics';
 import { useTheme, borderRadius } from '@/constants/Theme';
 import { useAuth } from '@/services/AuthContext';
+import { getAuthHeaders } from '@/services/authHeaders';
 import { getApiBase } from '@/utils/apiBase';
 import { formatCount, formatPrice, getThumbnailColors, timeAgo } from '@/utils/posts';
 import { useResponsive } from '@/components/ui/ResponsiveContainer';
@@ -69,7 +70,10 @@ export default function AdminAnalyticsScreen() {
     if (!user?.id) return;
     setError('');
     try {
-      const res = await fetch(`${getApiBase()}/api/admin/analytics?userId=${user.id}`);
+      const headers = await getAuthHeaders();
+      const res = await fetch(`${getApiBase()}/api/admin/analytics?userId=${user.id}`, {
+        headers,
+      });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Could not load analytics.');
       setData(json);

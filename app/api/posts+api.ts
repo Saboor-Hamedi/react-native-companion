@@ -1,4 +1,5 @@
 import { supabase } from '@/services/supabase';
+import { requireAuthenticatedUser } from '@/services/sessionToken';
 import {
   attachYouTubeFallback,
   normalizeYouTubeUrl,
@@ -132,11 +133,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const userId = body.authorId;
-    if (!userId) {
-      return Response.json({ error: 'authorId is required' }, { status: 400 });
+    const auth = await requireAuthenticatedUser(request);
+    if (auth.errorResponse) return auth.errorResponse;
+    if (auth.user.role !== 'admin' && auth.user.role !== 'manager') {
+      return Response.json({ error: 'Only admins and managers can publish posts.' }, { status: 403 });
     }
+
+    const body = await request.json();
+    const userId = auth.user.id;
 
     const priceValue = Math.max(0, parseFloat(body.price || '0') || 0);
     const statusValue = body.status === 'private' ? 'private' : 'public';

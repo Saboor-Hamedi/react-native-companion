@@ -1,4 +1,5 @@
 import { supabase } from '@/services/supabase';
+import { signSessionToken } from '@/services/sessionToken';
 import bcrypt from 'bcryptjs';
 
 export async function POST(request: Request) {
@@ -27,8 +28,11 @@ export async function POST(request: Request) {
       return Response.json({ error: 'Invalid email or password.' }, { status: 401 });
     }
 
+    const token = signSessionToken(user.id, user.role);
+
     return Response.json({
       success: true,
+      token,
       user: {
         id: user.id,
         email: user.email,

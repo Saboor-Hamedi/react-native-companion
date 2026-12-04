@@ -1,24 +1,12 @@
 import { supabase } from '@/services/supabase';
+import { requireAuthenticatedUser } from '@/services/sessionToken';
 
 export async function GET(request: Request) {
   try {
-    const url = new URL(request.url);
-    const userId = url.searchParams.get('userId');
-
-    if (!userId) {
-      return Response.json({ error: 'userId is required' }, { status: 400 });
-    }
-
-    // Verify admin role server-side
-    const { data: requester, error: authErr } = await supabase
-      .from('profiles')
-      .select('id, role')
-      .eq('id', userId)
-      .maybeSingle();
-
-    if (authErr) throw authErr;
-    if (!requester || requester.role !== 'admin') {
-      return Response.json({ error: 'Admin access required' }, { status: 403 });
+    const auth = await requireAuthenticatedUser(request);
+    if (auth.errorResponse) return auth.errorResponse;
+    if (auth.user.role !== 'admin') {
+      return Response.json({ error: 'Admin access required.' }, { status: 403 });
     }
 
     const [profilesRes, postsRes, purchasesRes] = await Promise.all([
